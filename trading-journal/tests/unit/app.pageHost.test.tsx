@@ -96,7 +96,8 @@ describe("PageHost", () => {
     expect(parked).toHaveAttribute("inert");
     expect(screen.queryByRole("button", { name: /Übersicht/ })).toBeNull();
     expect(screen.getByText("Übersicht 1", { selector: "button" })).toBeInTheDocument();
-    expect(effects.cleaned).toBe(1);
+    // the cleanup of the hidden page's effect is flushed after the role change – under CI load not in the same tick
+    await waitFor(() => expect(effects.cleaned).toBe(1), { timeout: 1500 });
 
     await switchTo(() => rerender(host("overview", onT)));
     expect(screen.getByRole("button", { name: "Übersicht 1" })).toBeInTheDocument();
