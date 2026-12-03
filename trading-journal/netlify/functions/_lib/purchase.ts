@@ -5,10 +5,10 @@
  * - `purchaseGate()`: the purchase flow is LOCKED ("nicht eingerichtet") while Stripe is not set up OR the operator's legal
  *   texts (Impressum, Datenschutz, AGB – the same rule as `legalComplete` in `src/legal/config.ts`, read from the same
  *   `VITE_LEGAL_*` names, which the operator sets for BOTH the build and the functions) are incomplete.
- *   V15 Testmodus: with a Stripe TEST key (`sk_test_…` / `rk_test_…` – Stripe's sandbox, which can never charge a real card, and
+ *   V15 Testmodus: with a Stripe TEST key (secret or restricted key of the TEST mode – Stripe's sandbox, which can never charge a real card, and
  *   only reaches sandbox prices) the missing legal texts do not lock the flow: the order works end to end with Stripe's test
  *   cards, the browser shows „TESTMODUS – es wird nichts abgebucht“ and that the legal texts are drafts. A LIVE key
- *   (`sk_live_…`) without the legal texts stays locked – nothing is sold for real without Impressum, AGB and Datenschutz.
+ *   (the secret key of the LIVE mode) without the legal texts stays locked – nothing is sold for real without Impressum, AGB and Datenschutz.
  * - `checkConsents()`: both boxes of the order sheet must be ticked and the browser must have shown the CURRENT wording
  *   (hash of the text it displayed = hash of the text the server knows); then `storeConsents()` writes the evidence BEFORE the
  *   Checkout Session exists (no evidence → no checkout; a missing migration 0016 fails closed).
@@ -48,7 +48,7 @@ export function legalReady(): boolean {
 export interface PurchaseGate {
   open: boolean;
   blockedBy: PurchaseBlock[];
-  /** Stripe runs in its sandbox (`sk_test_…` / `rk_test_…`): nothing can be charged; the browser shows the test banner. */
+  /** Stripe runs in its sandbox (a secret or restricted key of the test mode): nothing can be charged; the browser shows the test banner. */
   testMode: boolean;
   /** The operator's legal texts are incomplete: the in-app drafts (placeholders) stand in for them – only acceptable in the test mode. */
   legalDraft: boolean;

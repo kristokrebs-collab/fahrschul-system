@@ -309,7 +309,7 @@ export function releaseBusy(): void {
 export interface PurchaseGateState {
   open: boolean;
   blockedBy: ("stripe" | "legal")[];
-  /** Stripe's sandbox (server key `sk_test_…`, the build's key not a live one): the test banner shows. */
+  /** Stripe's sandbox (a test-mode secret key on the server, the build's key not a live one): the test banner shows. */
   testMode: boolean;
   /** The operator's legal texts are missing – the drafts stand in (only possible together with `testMode` while open). */
   legalDraft: boolean;

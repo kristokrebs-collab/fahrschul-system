@@ -9,7 +9,7 @@ import { CTA, planCta } from "@/billing/ctas";
 import type { CodeLookup } from "@/billing/contract";
 import { displayPrice, formatMoney, priceDigits, withCoupon, type DisplayPrice } from "@/billing/format";
 import { highlightsFor, PLAN_CATALOG, type PaidPlanId } from "@/billing/plans";
-import { openDetail, openManage, openPortal, requestFree, requestOrder, setSeats, useBilling, useBillingMode, useEffectivePlan, useOffer, usePurchaseGate } from "@/billing/store";
+import { openDetail, openManage, openPortal, requestFree, requestOrder, setSeats, useBilling, useBillingMode, useEffectivePlan, useOffer, usePurchaseGate, useTrialDays } from "@/billing/store";
 import { Mark, PriceDigits } from "@/billing/ui/parts";
 import type { PlanId } from "@/billing/types";
 import { Float } from "@/motion/rich/Float";
@@ -37,6 +37,9 @@ function PriceBlock({ plan, price, base, promo }: { plan: PaidPlanId; price: Dis
   const seats = useBilling((s) => s.seats);
   const saving = planSaving(plan, useBilling.getState().config?.prices);
   const months = saving.monthsFree ?? 0;
+  const mode = useBillingMode();
+  // the server decides the trial of an order (none after an earlier one); the card shows what this account would get
+  const trial = useTrialDays();
   const discounted = price.amount !== base.amount;
   const digits = priceDigits(price.amount);
   const per = cat.perSeat ? (yearly ? PREISE.perSeatYear : PREISE.perSeatMonth) : yearly ? PREISE.perYear : PREISE.perMonth;
@@ -69,7 +72,13 @@ function PriceBlock({ plan, price, base, promo }: { plan: PaidPlanId; price: Dis
         {yearly ? PREISE.perMonthEquiv(formatMoney(price.perMonth, price.currency)) : PREISE.monthlyNote}
         {yearly && months > 0 ? ` · ${PREISE.yearlyNote(months)}` : ""}
         {yearly && saving.cents > 0 ? ` · spart ${formatMoney(saving.cents, price.currency)} gegenüber 12 Monatszahlungen${savingLabel(saving) ? ` (${savingLabel(saving)})` : ""}` : ""}
+        {` · ${PREISE.vatIncl}`}
       </span>
+      {mode === "open" && (
+        <span className="text-[12px] text-mute" data-testid={`trial-${plan}`}>
+          {trial > 0 ? PREISE.trialLine(trial) : PREISE.noTrialLine}
+        </span>
+      )}
       {cat.perSeat && (
         <span className="text-[12.5px] font-semibold text-fg" data-testid="team-total">
           {PREISE.seatsTotal(teamSeats, formatMoney(price.amount * teamSeats, price.currency), perWord)}

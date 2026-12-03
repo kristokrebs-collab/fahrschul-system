@@ -8,7 +8,7 @@ export const BILLING = {
   /** Stripe is set up but the operator's Impressum / AGB / Datenschutz are not: nothing can be ordered (B4). The plan gates ARE enforced (Free stays Free) – never "alles freigeschaltet". */
   legalClosedTitle: "Bestellung noch nicht freigeschaltet",
   legalClosedText: "Impressum, AGB und Datenschutz des Betreibers fehlen noch, deshalb kann gerade kein Tarif gekauft werden. Dein Free-Tarif läuft normal weiter.",
-  /** V15: Stripe's sandbox (server key `sk_test_…`): the order works, nothing is charged. Stripe's public test card – no real card number. */
+  /** V15: Stripe's sandbox (a test-mode secret key on the server): the order works, nothing is charged. Stripe's public test card – no real card number. */
   testTitle: "TESTMODUS – es wird nichts abgebucht",
   testText: "Testkarte 4242 4242 4242 4242, beliebiges Ablaufdatum und CVC.",
   /** V15: …and the operator's legal texts are still missing: the pages show drafts with placeholders. Never a claim of compliance. */

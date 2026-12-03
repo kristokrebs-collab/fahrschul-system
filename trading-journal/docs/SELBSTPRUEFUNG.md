@@ -120,7 +120,7 @@ Auftrag: „halte dich genau an die Funktionsprüfung“ – die Tabellen von `A
 
 | Anforderung | Ergebnis | Beleg |
 |---|---|---|
-| CSP / Header stimmig (Stripe, Supabase, Binance, Bybit, OKX) | bestanden: unter den Headern aus `netlify.toml` 0 Verstöße auf allen 19 Seiten, im OCR (WebAssembly, Worker, Sprachdaten aus `/ocr/`), im Labor-Backtest (Worker) und im Monte-Carlo. Jeder Host, den der Code anspricht, steht in `connect-src`; `wss://stream.bybit.com` steht dort ohne Verwendung (harmlos). **Nicht live prüfbar:** Stripe.js; Stripe empfiehlt zusätzlich `img-src https://*.stripe.com` – erst beim Test mit dem Betreiber-Konto entscheiden | Messlauf mit `securitypolicyviolation`-Hörer |
+| CSP / Header stimmig (Stripe, Supabase, Binance, Bybit, OKX) | bestanden: unter den Headern aus `netlify.toml` 0 Verstöße auf allen 19 Seiten, im OCR (WebAssembly, Worker, Sprachdaten aus `/ocr/`), im Labor-Backtest (Worker) und im Monte-Carlo. Jeder Host, den der Code anspricht, steht in `connect-src`; `wss://stream.bybit.com` steht dort ohne Verwendung (harmlos). **Nicht live prüfbar:** Stripe.js; Stripe empfiehlt zusätzlich `img-src https://*.stripe.com` – **V15: ergänzt** (nur Bilder; Skripte und Rahmen bleiben auf js.stripe.com / hooks.stripe.com) | Messlauf mit `securitypolicyviolation`-Hörer |
 | Keine Geheimnisse im Bundle | bestanden: `dist/` ohne `sk_`, `rk_`, `whsec_`, `service_role`, JWT, PEM, `sk-ant`; Treffer sind nur Namen von Umgebungsvariablen in Hinweistexten und der Prüfer, der `sb_secret_` ablehnt; keine Sourcemaps; `secretGuard` bleibt als Bau-Wächter | `grep` über `dist/`, `scripts/secretGuard.ts` |
 | Eingabevalidierung der Importwege | siehe Tabelle oben | eigene Läufe + `security.*`-Unit-Tests |
 

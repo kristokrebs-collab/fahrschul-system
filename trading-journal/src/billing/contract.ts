@@ -49,7 +49,7 @@ export interface BillingConfig {
   /** Why it is locked (`stripe`: no secret key / price; `legal`: Impressum / AGB / Datenschutz of the operator missing). */
   purchaseBlockedBy?: PurchaseBlock[];
   /**
-   * V15: Stripe runs in its SANDBOX (the server's key is `sk_test_…`): nothing is charged, Stripe's test cards work. The server then opens
+   * V15: Stripe runs in its SANDBOX (the server's secret key is a test-mode key): nothing is charged, Stripe's test cards work. The server then opens
    * the purchase flow even while the legal texts are missing (`legalDraft`) – the browser shows the test banner and keeps it shut when its
    * own publishable key is a LIVE one (a mixed set-up is never sold). Absent (older server) = not the test mode.
    */

@@ -27,6 +27,23 @@ Gemessen auf der Vorschau `deploy-preview-6--xxhuxabbyubzv.netlify.app` (Stand d
 
 **Im Lauf gefundene und im Code behobene Fehler** (wirken erst nach dem nächsten Build der Vorschau): Stripe lehnte jede Bestellung wegen `submit_type` im Abo-Modus ab (keine Checkout-Sitzung war möglich); die Stripe-Seite zeigte „13,70 $“ statt „12 €“ (Adaptive Pricing, jetzt aus); eine Kündigung im Kundenportal zeigte die App weiter als „Testphase“ (Stripe sendet `cancel_at`); Sperrtext sagte falsch „alle Funktionen freigeschaltet“; ein kaputtes Token ergab 500 statt 401; unbekannte Pfade antworteten mit „200 + HTML“ (jetzt 404, `netlify.toml`, **noch nicht auf einem Deploy geprüft**).
 
+## Testmodus (V15, 03.12.2026): Bestellen in der Sandbox – und was für den echten Verkauf fehlt
+
+**Neu im Code (wirkt mit dem nächsten Build der Vorschau):** Ist der geheime Stripe-Schlüssel ein **Sandbox-Schlüssel** (`sk_test_…` oder `rk_test_…`), öffnet der Server die Bestellung auch ohne deine Rechtsangaben. Dann geht der ganze Weg: Preis wählen → Konto anlegen oder anmelden (auch über den Bestätigungslink der Mail) → Bestellfenster → Stripe-Testkarte `4242 4242 4242 4242` → „aktiv“ erst nach dem Webhook → Tarif in der App. Überall steht dann ein Hinweis: „TESTMODUS – es wird nichts abgebucht“. Dazu steht dort, dass Impressum, AGB und Datenschutz Entwürfe mit Platzhaltern sind. Mit der Sandbox kann Stripe keine echte Karte belasten.
+
+- **Live-Schlüssel (`sk_live_…`) ohne Rechtsangaben:** bleibt gesperrt („Noch nicht bestellbar“, Server 503 `purchase_closed`). Das gilt auch, wenn der Browser-Schlüssel `pk_live_…` ist und der Server noch einen Sandbox-Schlüssel hat (gemischte Einrichtung): Dann ist ebenfalls gesperrt.
+- Der Server entscheidet (`netlify/functions/_lib/purchase.ts`, `purchaseGate()`), der Browser prüft nur seinen Teil dazu (`src/billing/store.ts`, `purchaseOpenOf`). Tests für alle Kombinationen: `tests/unit/purchase.functions.test.ts` („stripeKeyMode reads only Stripe's own prefixes“ und die Matrix darunter), `tests/unit/billing.store.test.tsx`, e2e `tests/e2e/verkauf.spec.ts`.
+
+**Was nur du für den echten Verkauf erledigen kannst:**
+
+| ☐ | Was | Warum |
+| --- | --- | --- |
+| ☐ | Echte Impressum-Daten und die URLs von AGB und Datenschutz (`VITE_LEGAL_*`, in Builds **und** Functions), danach neu deployen | Ohne sie bleibt der Live-Verkauf gesperrt. Der Code erfindet keine Angaben. |
+| ☐ | Rechtstexte durch einen Anwalt prüfen lassen (`docs/RECHT/`, `docs/RECHT-CHECKLISTE.md`); erst danach `VITE_LEGAL_DRAFTS_REVIEWED=true` | Die App selbst trifft dazu keine rechtliche Aussage. |
+| ☐ | Stripe auf Live stellen: `STRIPE_SECRET_KEY=sk_live_…` (Functions, geheim), `VITE_STRIPE_PUBLISHABLE_KEY=pk_live_…` (Builds), **Live**-Preis-IDs `STRIPE_PRICE_*`, Kundenportal im Live-Modus einrichten | Sandbox-Preise und -Schlüssel gelten im Live-Modus nicht. |
+| ☐ | Live-Webhook auf `https://<deine Domain>/api/v1/stripe/webhook` mit eigenem `STRIPE_WEBHOOK_SECRET` (die Ereignisse wie in `SETUP.md`) | „Aktiv“ zeigt die App nur nach dem Webhook. |
+| ☐ | Mail für Kündigungs-/Widerrufsbestätigungen (`RESEND_API_KEY`, `ALERT_FROM`) | Ohne sie sagt die Kündigungsseite ehrlich „nicht eingerichtet“. |
+
 ## Start-Checkliste: was du noch tun musst
 
 Von oben nach unten. Alles Weitere steht in den Abschnitten darunter.

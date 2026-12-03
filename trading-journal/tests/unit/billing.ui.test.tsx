@@ -134,7 +134,11 @@ describe("PlanCard", () => {
     const trialEnd = new Date(Date.now() + 5 * 86_400_000 - 60_000).toISOString();
     useBilling.setState({ config: CONFIG, account: ACCOUNT({ ...SUB, status: "trialing", trialEnd }) });
     const { unmount } = wrap(<PlanCard />);
-    expect(screen.getByTestId("plan-trial")).toHaveTextContent("5 Tage");
+    // the rolling number is read as „5“ and the unit once: „5 Tage Testphase“, never „5 Tage Tage Testphase“ (V15)
+    // (RollingDigits puts its label into a leading sr-only span; the digit columns after it are aria-hidden)
+    expect(screen.getByTestId("plan-trial").querySelector(".sr-only")?.textContent).toBe("5");
+    expect(screen.getByTestId("plan-trial")).toHaveTextContent("Tage Testphase");
+    expect(screen.getByTestId("plan-trial").textContent).not.toMatch(/Tage.*Tage/);
     unmount();
     useBilling.setState({ account: ACCOUNT({ ...SUB, cancelAtPeriodEnd: true, cancelAt: SUB.currentPeriodEnd }) });
     wrap(<PlanCard />);
