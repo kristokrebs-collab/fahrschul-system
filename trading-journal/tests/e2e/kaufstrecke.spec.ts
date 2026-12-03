@@ -348,13 +348,15 @@ test.describe("Kaufstrecke", () => {
     await tick(sheet);
     const pay = page.getByTestId("order-pay");
     const panel = page.getByRole("dialog", { name: "Deine Bestellung" });
-    const before = await pay.boundingBox();
+    // Layout-Größe (ohne transform): der Druck-Effekt (P15) lässt die Fläche kurz einsinken und zurückfedern
+    const layoutSize = () => pay.evaluate((el) => ({ width: (el as HTMLElement).offsetWidth, height: (el as HTMLElement).offsetHeight }));
+    const before = await layoutSize();
     const panelBefore = await panel.boundingBox();
     await pay.click();
     await expect(pay).toHaveAttribute("data-phase", /confirming|redirecting/);
-    const during = await pay.boundingBox();
-    expect(during!.width).toBeCloseTo(before!.width, 0);
-    expect(during!.height).toBeCloseTo(before!.height, 0);
+    const during = await layoutSize();
+    expect(during.width).toBe(before.width);
+    expect(during.height).toBe(before.height);
     await expect(pay.getByTestId("button-orbs")).toBeAttached();
     // the window keeps its size while the button works (the hand-over: the card stays where it is, nothing flies)
     await expect(page.getByTestId("pay-stage")).toHaveCount(0);
