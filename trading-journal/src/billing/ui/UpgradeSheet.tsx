@@ -12,7 +12,7 @@ import { featureOffered, FEATURE_INFO, featuresGained, PAID_PLANS, PLAN_CATALOG,
 import { closeUpgrade, requestOrder, setBillingInterval, useBilling, useBillingMode, useEffectivePlan, useOffer, useTrialDays } from "../store";
 import { BILLING, UPGRADE } from "../strings";
 import type { BillingInterval } from "../types";
-import { ClosedNotice, Mark, PriceDigits } from "./parts";
+import { ClosedNotice, Mark, PriceDigits, TestModeNotice } from "./parts";
 
 export interface UpgradeSheetProps {
   /** "Alle Tarife vergleichen" → the pricing page (`navigate("preise")`); hidden without it. */
@@ -108,6 +108,7 @@ export function UpgradeSheet({ onNavigate }: UpgradeSheetProps) {
 
         <StaggerItem>
           <ClosedNotice mode={mode} config={config} />
+          <TestModeNotice compact />
         </StaggerItem>
 
         <StaggerItem className="grid gap-4 rounded-2xl border border-line bg-ink-950/50 p-4">

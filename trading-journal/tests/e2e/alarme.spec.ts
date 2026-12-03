@@ -191,8 +191,9 @@ test.describe("Vier Alarme", () => {
 
     // the next step is one tap away
     await sw(page, "email", "green_warn").click();
-    await page.getByTestId("limit-note").getByRole("button", { name: "Tarife ansehen" }).click();
-    await expect(page).toHaveURL(/#preise/);
+    // V15: the way up is the plan's own sheet (price, what it adds, „Weiter zur Bestellung“), never a bare link to the pricing page
+    await page.getByTestId("limit-note").getByRole("button", { name: "Pro wählen" }).click();
+    await expect(page.getByTestId("upgrade-sheet")).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -203,7 +204,7 @@ test.describe("Vier Alarme", () => {
     s.putFail = { status: 402, code: "limit_reached", message: "Dein Tarif erlaubt 2 Kanäle gleichzeitig. Schalte einen anderen Kanal aus, oder wechsle den Tarif." };
     await page.getByTestId("alert-save-row").getByRole("button", { name: "Speichern" }).click();
     await expect(page.getByTestId("alert-save-error")).toContainText("Dein Tarif erlaubt 2 Kanäle gleichzeitig");
-    await expect(page.getByTestId("alert-save-error").getByRole("button", { name: "Tarife ansehen" })).toBeVisible();
+    await expect(page.getByTestId("alert-save-error").getByRole("button", { name: "Premium wählen" })).toBeVisible();
   });
 
   test("Premium: the phone goes from 'Fehlt' to 'Verbunden' – consent first, SMS code (wrong, then right), test call, opt-out", async ({ page }, info) => {

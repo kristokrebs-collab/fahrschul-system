@@ -369,9 +369,15 @@ export function noteOrderReturn(draft: OrderDraft): void {
  * noted for `returnTo` and the login opens (after it the ReturnHost reopens THIS order); signed in → the order sheet opens
  * with the summary. The order itself is placed ONLY by the button of that sheet.
  */
-export function requestOrder(intent: CheckoutIntent): void {
+export function requestOrder(intent: CheckoutIntent, afterLoad = false): void {
   const draft = normalizeDraft({ plan: intent.plan, interval: intent.interval, seats: intent.seats ?? useBilling.getState().seats });
   const s = useBilling.getState();
+  // V15: the server's answer is not here yet (a fresh page load – the e-mail link's return, `?order=`): ask it first, then decide once.
+  // Deciding on the missing config would say „Zahlungen noch nicht eingerichtet“ and drop the noted order.
+  if (!s.config && !afterLoad && billingActive()) {
+    void loadBilling().then(() => requestOrder(intent, true));
+    return;
+  }
   const gate = purchaseOpenOf(s.config, currentMode());
   if (!gate.open) {
     const legalOnly = gate.blockedBy.includes("legal") && !gate.blockedBy.includes("stripe");

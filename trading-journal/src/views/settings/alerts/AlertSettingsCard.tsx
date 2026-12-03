@@ -21,7 +21,7 @@ import { Field } from "@/primitives/Field";
 import { Input } from "@/primitives/Input";
 import { Skeleton } from "@/primitives/Skeleton";
 import { hasClaudeRuntime } from "@/store/capability";
-import { navigate } from "@/store/router";
+import { openUpgrade } from "@/billing/store";
 import { pushToast } from "@/store/uiStore";
 import { SwitchRow } from "@/views/schluesselmarken/SwitchRow";
 import { AlertConnectSlot } from "./AlertConnectSlot";
@@ -175,7 +175,7 @@ function GateNote({ gate }: { gate: ChannelGate }) {
       {gate.state === "locked" && (
         <>
           {" "}
-          <button type="button" className="touch-hit underline underline-offset-2 hover:text-signal" onClick={() => navigate(gate.next.page)}>
+          <button type="button" className="touch-hit underline underline-offset-2 hover:text-signal" onClick={() => openUpgrade(null, gate.next.plan)} data-testid="gate-upgrade">
             {gate.next.label}
           </button>
         </>
@@ -323,8 +323,8 @@ function AlertsBody({ view, onViewChange, reload }: { view: PrefsView; onViewCha
         {limitMsg && (
           <p className="text-[12px] text-warn" role="status" data-testid="limit-note">
             {limitMsg}{" "}
-            <button type="button" className="touch-hit underline underline-offset-2 hover:text-signal" onClick={() => navigate("preise")}>
-              Tarife ansehen
+            <button type="button" className="touch-hit underline underline-offset-2 hover:text-signal" onClick={() => openUpgrade(null, view.limits.alertChannels < 2 ? "pro" : "premium")} data-testid="limit-upgrade">
+              {view.limits.alertChannels < 2 ? "Pro wählen" : "Premium wählen"}
             </button>
           </p>
         )}
@@ -407,8 +407,8 @@ function AlertsBody({ view, onViewChange, reload }: { view: PrefsView; onViewCha
           <p className="text-[12px] text-loss" role="alert" data-testid="alert-save-error">
             {saveError}{" "}
             {/Tarif|Kanal|Premium/.test(saveError) && (
-              <button type="button" className="touch-hit underline underline-offset-2" onClick={() => navigate("preise")}>
-                Tarife ansehen
+              <button type="button" className="touch-hit underline underline-offset-2" onClick={() => openUpgrade(null, view.limits.alertChannels < 2 ? "pro" : "premium")} data-testid="save-upgrade">
+                {view.limits.alertChannels < 2 ? "Pro wählen" : "Premium wählen"}
               </button>
             )}
           </p>

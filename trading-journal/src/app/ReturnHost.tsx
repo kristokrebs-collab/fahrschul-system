@@ -8,7 +8,7 @@ import { useEffect } from "react";
 import { pageTargetId } from "@/app/pageTargets";
 import { entitledNow } from "@/billing/entitlements";
 import { parseOrderParam } from "@/billing/purchase/order";
-import { requestOrder, useBilling, useEffectivePlan } from "@/billing/store";
+import { billingActive, loadBilling, requestOrder, useBilling, useEffectivePlan } from "@/billing/store";
 import { useCloudSession } from "@/cloud/session";
 import { useTakeover } from "@/cloud/takeover";
 import { primaryConnection, useExchange } from "@/exchanges/store";
@@ -38,6 +38,7 @@ export function ReturnHost() {
   const plan = useEffectivePlan().plan;
   const account = useBilling((s) => s.account);
   const cached = useBilling((s) => s.cached);
+  const configState = useBilling((s) => s.configState);
 
   useEffect(() => {
     if (!pending) return;
@@ -46,6 +47,12 @@ export function ReturnHost() {
     if (!waitMet(now.wait, { signedIn, connected, entitled: (f) => entitledNow(f as Feature) })) return;
     // an order waits until the login sheet (its welcome step and the takeover question) is closed: two sheets never stack
     if (now.target.kind === "order" && (authSheetOpen || takeoverOpen)) return;
+    // V15: an order needs the server's word (prices, the purchase lock, the test mode) – after the e-mail link's fresh page load it is not
+    // there yet. The note stays PENDING meanwhile (the setup wizard waits for it, nothing opens over the order); a failed load decides anyway.
+    if (now.target.kind === "order" && !useBilling.getState().config && billingActive() && configState !== "error") {
+      if (configState !== "loading") void loadBilling();
+      return;
+    }
     // once: the note is cleared before the target opens, so nothing can fire it twice
     clearReturnTo();
     const t = now.target;
@@ -58,7 +65,7 @@ export function ReturnHost() {
     const id = t.kind === "feature" ? t.id : pageTargetId(t.page);
     // the register is a lazy chunk of its own: it is fetched only when a return actually happens
     void import("@/app/featureOpen").then((m) => m.openFeature(id, { remember: false }));
-  }, [pending, signedIn, authSheetOpen, takeoverOpen, connected, plan, account, cached]);
+  }, [pending, signedIn, authSheetOpen, takeoverOpen, connected, plan, account, cached, configState]);
 
   return null;
 }

@@ -151,7 +151,7 @@ function Current({
       {trialDays !== null && sub?.trialEnd && (
         <div className="grid gap-2 rounded-xl border border-line bg-ink-950/40 p-3" data-testid="plan-trial">
           <div className="flex items-baseline gap-2">
-            <RollingDigits value={trialDays} className="dot-num text-[34px] leading-none text-fg" aria-label={`${trialDays} Tage`} />
+            <RollingDigits value={trialDays} className="dot-num text-[34px] leading-none text-fg" aria-label={String(trialDays)} />
             <span className="text-[12.5px] text-mute">{PLAN_CARD.trialLeft}</span>
           </div>
           <span aria-hidden="true" className="relative block h-1 overflow-hidden rounded-full bg-white/[0.06]">
