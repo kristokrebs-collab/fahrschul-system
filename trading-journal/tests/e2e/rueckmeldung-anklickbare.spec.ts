@@ -30,6 +30,19 @@ const EXEMPT: { test: (row: FeedbackRow) => boolean; why: string }[] = [
 
 const exempt = (row: FeedbackRow): boolean => EXEMPT.some((e) => e.test(row));
 
+/**
+ * Hover (nur Desktop): bekannte offene Stellen – sie antworten auf Druck und Fokus, aber nicht aufs Überfahren. Jede Zeile nennt den Grund;
+ * alles andere muss beim Überfahren antworten.
+ */
+const HOVER_OPEN: { test: (row: FeedbackRow) => boolean; why: string }[] = [
+  { test: (r) => r.kind === "a" && r.h <= 20, why: "Text-Verweis im Fließtext (Rechtstexte am Tor): unterstrichen, ohne eigene Fläche" },
+  { test: (r) => r.kind === "button" && r.h <= 20 && /underline|w-fit/.test(r.sel), why: "Text-Knopf ohne Fläche (Übersicht): die Unterstreichung ist das Zeichen" },
+  { test: (r) => r.kind === "label", why: "Beschriftung eines Kästchens: das Kästchen selbst antwortet" },
+  { test: (r) => /glass-chip/.test(r.sel), why: "Glas-Kachel: ihr Rand antwortet nur mit Glas an (die Tests laufen flach)" },
+  { test: (r) => r.kind === "div[role=option]" && /^#(s-currency-opt-0|heat-)/.test(r.sel), why: "die gewählte Zeile einer Liste / der heutige Tag: trägt schon die Markierung, die sonst das Überfahren zeigt" },
+];
+const hoverOpen = (g: Gap): boolean => g.missing.length === 1 && g.missing[0] === "hover" && HOVER_OPEN.some((e) => e.test(g.row));
+
 function dump(info: TestInfo, name: string, rows: Record<string, FeedbackRow[]>): void {
   if (!DUMP) return;
   mkdirSync(DUMP, { recursive: true });
@@ -76,7 +89,7 @@ test.describe("Rückmeldung aller Anklickbaren", () => {
         const rows = (await auditFeedback(page, { hover })).filter((r) => !exempt(r));
         all[hash] = rows;
         total += rows.length;
-        gaps.push(...gapsOf(hash, rows, hover));
+        gaps.push(...gapsOf(hash, rows, hover).filter((g) => !hoverOpen(g)));
       }
       dump(info, `seiten-${part + 1}`, all);
       console.log(`Rückmeldung [${info.project.name}] Seiten ${part + 1}/${PARTS}: ${total} Anklickbare, Lücken ${gaps.length}`);
@@ -97,7 +110,7 @@ test.describe("Rückmeldung aller Anklickbaren", () => {
       const rows = (await auditIn(page, root, hover)).filter((r) => !exempt(r));
       expect(rows.length, `${where}: Elemente gefunden`).toBeGreaterThan(0);
       all[where] = rows;
-      gaps.push(...gapsOf(where, rows, hover));
+      gaps.push(...gapsOf(where, rows, hover).filter((g) => !hoverOpen(g)));
     };
 
     await openPage(page, "trades");
@@ -168,7 +181,7 @@ test.describe("Rückmeldung aller Anklickbaren", () => {
       const rows = (await auditIn(page, root, hover)).filter((r) => !exempt(r));
       expect(rows.length, `${where}: Elemente gefunden`).toBeGreaterThan(0);
       all[where] = rows;
-      gaps.push(...gapsOf(where, rows, hover));
+      gaps.push(...gapsOf(where, rows, hover).filter((g) => !hoverOpen(g)));
     };
     await expect(gate.getByRole("dialog", { name: "Konto erstellen" })).toBeVisible();
     await take("Tor: Konto erstellen", gate);
@@ -233,6 +246,8 @@ async function ready(page: Page, sample: Sample): Promise<Locator> {
   if (sample.open) await sample.open(page);
   const el = sample.target(page);
   await el.scrollIntoViewIfNeeded({ timeout: 20_000 });
+  // into the middle of the window: clear of the sticky header, the section strip and the dock
+  await el.evaluate((n) => n.scrollIntoView({ block: "center", inline: "nearest" }));
   // at rest (entrance animations over) before anything is pressed: the drawn width stands still, then it is the measure
   let last = -1;
   await expect
@@ -301,36 +316,33 @@ test.describe("Rückmeldung: sechs Beispiele mit echtem Zeiger", () => {
     for (const sample of [SAMPLES[2]!, SAMPLES[1]!]) {
       const el = await ready(page, sample);
       const box = (await el.boundingBox())!;
-      // sample the element around the tap (until told to stop): deepest sink, and every layout shift of the page
-      const watch = el.evaluate(
-        (n: HTMLElement) =>
-          new Promise<{ min: number; cls: number }>((resolve) => {
-            const rest = Number(n.dataset.restW);
-            let min = 1;
-            let cls = 0;
-            const po = new PerformanceObserver((list) => {
-              for (const e of list.getEntries() as unknown as { value: number }[]) cls += e.value;
-            });
-            po.observe({ type: "layout-shift", buffered: false });
-            const tick = () => {
-              min = Math.min(min, n.getBoundingClientRect().width / rest);
-              if (!n.dataset.stop) requestAnimationFrame(tick);
-              else {
-                po.disconnect();
-                resolve({ min: Math.round(min * 1000) / 1000, cls: Math.round(cls * 10000) / 10000 });
-              }
-            };
-            requestAnimationFrame(tick);
-          }),
-      );
+      // note every animation the tap starts on the element (a tap is over in a few frames – on a busy machine a sampled reading
+      // could miss it), and every layout shift of the page
+      await el.evaluate((n: HTMLElement) => {
+        const w = window as unknown as { __played: string[]; __cls: number };
+        w.__played = [];
+        w.__cls = 0;
+        const play = n.animate.bind(n);
+        n.animate = (keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) => {
+          w.__played.push(JSON.stringify(keyframes));
+          return play(keyframes, options);
+        };
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries() as unknown as { value: number }[]) w.__cls += e.value;
+        }).observe({ type: "layout-shift", buffered: false });
+      });
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-      await page.waitForTimeout(900);
-      await el.evaluate((n: HTMLElement) => (n.dataset.stop = "1"));
-      const seen = await watch;
-      console.log(`Tipp ${sample.name} [${info.project.name}]: tiefster Stand ${seen.min}, Layoutverschiebung ${seen.cls}`);
-      expect(seen.min, `${sample.name}: der Tipp war zu sehen`).toBeLessThanOrEqual(sample.sink[1]);
-      expect(seen.min).toBeGreaterThanOrEqual(sample.sink[0]);
-      expect(seen.cls, "kein Layoutsprung").toBeLessThanOrEqual(0.02);
+      const played = () => page.evaluate(() => (window as unknown as { __played: string[] }).__played);
+      // the whole press: down to the depth of its tier, then back to rest – although the finger was gone at once
+      await expect.poll(played, { timeout: 4000, message: `${sample.name}: der Tipp spielt Druck und Rückfederung` }).toHaveLength(2);
+      const [down, up] = (await played()).map((k) => Number((JSON.parse(k) as { scale: string }[])[0]!.scale));
+      console.log(`Tipp ${sample.name} [${info.project.name}]: sinkt auf ${down}, zurück auf ${up}`);
+      expect(down).toBeGreaterThanOrEqual(sample.sink[0]);
+      expect(down).toBeLessThanOrEqual(sample.sink[1]);
+      expect(up).toBe(1);
+      await page.waitForTimeout(700);
+      const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
+      expect(cls, "kein Layoutsprung").toBeLessThanOrEqual(0.02);
       await expect.poll(async () => (await state(el)).sink, { timeout: 4000 }).toBe(1);
     }
   });

@@ -111,15 +111,16 @@ function sink(p: Press): void {
   });
   p.down.id = "press";
   if (reducedOrDim) return;
-  // someone else already plays this press (Motion `whileTap` writes an inline scale): step back after the first frames
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      if (p.down && /scale/.test(p.el.style.transform)) {
-        p.down.cancel();
-        p.down = null;
-      }
-    }),
-  );
+  // someone else already plays this press (Motion `whileTap` writes an inline scale within its first frames): step back at once
+  const mine = p.down;
+  const watch = () => {
+    if (p.down !== mine) return;
+    if (/scale/.test(p.el.style.transform)) {
+      mine.cancel();
+      p.down = null;
+    } else if (now() - p.at < PRESS_IN_MS) requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
 }
 
 function start(id: number, hit: HTMLElement, touch: boolean): void {

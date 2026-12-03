@@ -130,8 +130,9 @@ export function Button({
   const busy = state === "loading";
   const off = Boolean(disabled) || busy;
   // press: a short squeeze to .97 and back on `spring.press` (Runde 13: the glass controls of the reference films)
-  const press = usePressable({ disabled: off, scale: pressScale.label });
   const reduced = useReducedFx();
+  // reduced motion: no squeeze here – the global press (`pressFeedback.ts`) answers with a change of opacity instead
+  const press = usePressable({ disabled: off || reduced, scale: pressScale.label });
   const host = useRef<HTMLSpanElement>(null);
   const inked = ripple && !reduced;
   const tokens = fx ? fxTokens(variant, size, variant === "secondary" && typeof children === "string") : undefined;

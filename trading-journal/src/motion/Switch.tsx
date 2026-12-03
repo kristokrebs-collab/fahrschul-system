@@ -84,6 +84,7 @@ export function Switch({ checked, onCheckedChange, size = "md", tone = "fg", dis
             <span className="absolute inset-0 rounded-full bg-mute" />
             <motion.span className={cn("absolute inset-0 rounded-full", THUMB_ON[tone])} initial={false} animate={{ opacity: checked ? 1 : 0 }} transition={fade} />
             {/* the bead of glass on top (Runde 13): a highlight top left, a shade below – over both inks */}
+            {/* Runde 15, Zeiger: beim Überfahren wird die Perle matter (controls.css); der Druck weitet den Daumen, s. o. */}
             <span className="gl-bead absolute inset-0 rounded-full" />
           </motion.span>
         </motion.span>
