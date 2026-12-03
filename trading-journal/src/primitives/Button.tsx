@@ -117,6 +117,7 @@ export function Button({
   ripple = true,
   children,
   onPointerDown,
+  onPointerMove,
   onPointerEnter,
   onPointerLeave,
   onFocus,
@@ -156,6 +157,18 @@ export function Button({
     spawnRipple(layer, rippleGeometry(r.width, r.height, px, py), rippleColor[variant]);
   };
 
+  // „Licht folgt dem Finger“ (Runde 15, nur die Hauptaktion, nur Glas an – `controls.css`): the glow of the ripple layer sits where the pointer is
+  const light =
+    variant === "primary" && inked
+      ? (e: PointerEvent<HTMLButtonElement>) => {
+          const layer = host.current;
+          if (!layer) return;
+          const r = e.currentTarget.getBoundingClientRect();
+          layer.style.setProperty("--lx", `${Math.round(e.clientX - r.left)}px`);
+          layer.style.setProperty("--ly", `${Math.round(e.clientY - r.top)}px`);
+        }
+      : undefined;
+
   return (
     <motion.button
       type={type}
@@ -170,8 +183,17 @@ export function Button({
       className={cn(buttonBase, "touch-hit relative isolate", buttonSize[size], buttonVariant[variant], (busy || checked) && "text-transparent", className)}
       onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
         onPointerDown?.(e);
+        light?.(e);
         if (e.button === 0) fire(e.currentTarget, e.clientX, e.clientY);
       }}
+      onPointerMove={
+        light
+          ? (e: PointerEvent<HTMLButtonElement>) => {
+              onPointerMove?.(e);
+              light(e);
+            }
+          : onPointerMove
+      }
       onPointerEnter={
         lean || run
           ? (e: PointerEvent<HTMLButtonElement>) => {

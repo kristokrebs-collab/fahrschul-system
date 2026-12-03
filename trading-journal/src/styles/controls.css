@@ -33,6 +33,30 @@ button[data-status="error"] {
   animation: fx-shake 0.35s ease-in-out;
 }
 
+/* Hauptaktion, Glas an (Runde 15): das Licht folgt dem Finger – ein weicher Schein in der Welle-Ebene, dort wo der Zeiger liegt
+   (`--lx` / `--ly` setzt Button.tsx); er blendet beim Drücken ein (Maus: schon beim Überfahren, schwächer). Flach: nur der Farbwechsel. */
+html[data-glass="on"] [data-variant="primary"] > .btn-fx::before {
+  content: "";
+  position: absolute;
+  inset: -60px auto auto -60px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--gl-hi) / 0.95), transparent);
+  translate: var(--lx, 60px) var(--ly, 20px);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+html[data-glass="on"] [data-variant="primary"]:active > .btn-fx::before {
+  opacity: 1;
+  transition-duration: 0.09s;
+}
+@media (hover: hover) {
+  html[data-glass="on"] [data-variant="primary"]:hover:not(:active, :disabled) > .btn-fx::before {
+    opacity: 0.6;
+  }
+}
+
 /* Platz für das längere von zwei Wörtern: <span class="fx-reserve" data-reserve="Kopieren">…</span> (kein Text im DOM) */
 .fx-reserve {
   display: inline-grid;
