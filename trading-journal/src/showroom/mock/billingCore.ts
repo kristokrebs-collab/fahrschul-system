@@ -32,6 +32,12 @@ export interface MockBillingOptions {
   trialDays?: number;
   /** B4: the purchase flow is open (default true); false = the operator's legal texts are missing (`purchaseOpen: false`, locked). */
   purchaseOpen?: boolean;
+  /**
+   * V15: the server's Stripe key is a SANDBOX key (`config.testMode`); with `legalDraft` the operator's legal texts are missing and the
+   * flow is open only because of the sandbox (as `purchase.ts` decides). Default: neither (an older server / a live set-up).
+   */
+  testMode?: boolean;
+  legalDraft?: boolean;
   /** B4: Stripe Tax on (default true: "Steuer wird im nächsten Schritt von Stripe berechnet"). */
   automaticTax?: boolean;
   /** B4: contract e-mails are set up (default true). */
@@ -124,6 +130,8 @@ function config(o: MockBillingOptions): BillingConfig {
     available: enabled ? ["pro", "premium", "team"] : [],
     purchaseOpen: enabled && o.purchaseOpen !== false,
     ...(enabled && o.purchaseOpen === false ? { purchaseBlockedBy: ["legal" as const] } : {}),
+    ...(o.testMode !== undefined ? { testMode: enabled && o.testMode } : {}),
+    ...(o.legalDraft !== undefined ? { legalDraft: o.legalDraft } : {}),
     automaticTax: o.automaticTax !== false,
     consentHash: "a".repeat(64),
     mailReady: o.mailReady !== false,

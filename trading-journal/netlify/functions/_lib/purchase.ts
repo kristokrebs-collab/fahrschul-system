@@ -5,6 +5,10 @@
  * - `purchaseGate()`: the purchase flow is LOCKED ("nicht eingerichtet") while Stripe is not set up OR the operator's legal
  *   texts (Impressum, Datenschutz, AGB – the same rule as `legalComplete` in `src/legal/config.ts`, read from the same
  *   `VITE_LEGAL_*` names, which the operator sets for BOTH the build and the functions) are incomplete.
+ *   V15 Testmodus: with a Stripe TEST key (secret or restricted key of the TEST mode – Stripe's sandbox, which can never charge a real card, and
+ *   only reaches sandbox prices) the missing legal texts do not lock the flow: the order works end to end with Stripe's test
+ *   cards, the browser shows „TESTMODUS – es wird nichts abgebucht“ and that the legal texts are drafts. A LIVE key
+ *   (the secret key of the LIVE mode) without the legal texts stays locked – nothing is sold for real without Impressum, AGB and Datenschutz.
  * - `checkConsents()`: both boxes of the order sheet must be ticked and the browser must have shown the CURRENT wording
  *   (hash of the text it displayed = hash of the text the server knows); then `storeConsents()` writes the evidence BEFORE the
  *   Checkout Session exists (no evidence → no checkout; a missing migration 0016 fails closed).
@@ -44,13 +48,30 @@ export function legalReady(): boolean {
 export interface PurchaseGate {
   open: boolean;
   blockedBy: PurchaseBlock[];
+  /** Stripe runs in its sandbox (a secret or restricted key of the test mode): nothing can be charged; the browser shows the test banner. */
+  testMode: boolean;
+  /** The operator's legal texts are incomplete: the in-app drafts (placeholders) stand in for them – only acceptable in the test mode. */
+  legalDraft: boolean;
+}
+
+/** The mode of the server's Stripe key: `test` (sandbox), `live`, or `null` (none / an unknown form – never counted as test). */
+export function stripeKeyMode(raw: string | undefined = envOptional("STRIPE_SECRET_KEY")): "test" | "live" | null {
+  const k = (raw ?? "").trim();
+  if (/^(sk|rk)_test_[A-Za-z0-9]/.test(k)) return "test";
+  if (/^(sk|rk)_live_[A-Za-z0-9]/.test(k)) return "live";
+  return null;
 }
 
 export function purchaseGate(): PurchaseGate {
   const blockedBy: PurchaseBlock[] = [];
-  if (!paymentsConfigured()) blockedBy.push("stripe");
-  if (!legalReady()) blockedBy.push("legal");
-  return { open: blockedBy.length === 0, blockedBy };
+  const stripe = paymentsConfigured();
+  // the publishable key (when the functions see it too) must not be a live one: a mixed set-up is never opened for testing
+  const testMode = stripe && stripeKeyMode() === "test" && !/^pk_live_/.test(lenv("VITE_STRIPE_PUBLISHABLE_KEY"));
+  const legal = legalReady();
+  if (!stripe) blockedBy.push("stripe");
+  // the legal texts may only be missing in Stripe's sandbox (nothing is sold); with a live key they are required
+  if (!legal && !testMode) blockedBy.push("legal");
+  return { open: blockedBy.length === 0, blockedBy, testMode, legalDraft: !legal };
 }
 
 /** Contract e-mails (cancel / withdraw confirmations) can be sent: `RESEND_API_KEY` + a valid `ALERT_FROM`. */

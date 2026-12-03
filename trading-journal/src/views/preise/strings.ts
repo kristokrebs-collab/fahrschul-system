@@ -26,6 +26,11 @@ export const PREISE = {
   perMonthEquiv: (amount: string) => `entspricht ${amount} pro Monat`,
   yearlyNote: (months: number) => (months > 0 ? `${months} ${months === 1 ? "Monat" : "Monate"} gratis gegenüber monatlicher Zahlung` : ""),
   monthlyNote: "monatlich abgerechnet",
+  /** V15: the card price is the final consumer price (`PRICE_TAX_NOTE` below the page says the rest). */
+  vatIncl: "inkl. USt.",
+  /** V15: the trial and the cancellation, on the card itself (no fine print elsewhere). */
+  trialLine: (days: number) => `${days} Tage kostenlos testen · danach jederzeit zum Laufzeitende kündbar`,
+  noTrialLine: "Jederzeit zum Laufzeitende kündbar",
   /** Team: seats × price = the amount really due, shown on the card (`2 Sitze: 380 € pro Jahr`). */
   seatsTotal: (n: number, amount: string, per: string) => `${n} Sitze: ${amount} ${per}`,
   free: "0 €",

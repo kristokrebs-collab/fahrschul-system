@@ -8,7 +8,7 @@ import { RollingDigits } from "@/motion/RollingDigits";
 import { spring, tween } from "@/motion/tokens";
 import { useReducedFx } from "@/motion/useReducedFx";
 import { BILLING } from "../strings";
-import { purchaseOpenOf, type BillingMode } from "../store";
+import { purchaseOpenOf, usePurchaseGate, type BillingMode } from "../store";
 import type { BillingConfig } from "../contract";
 
 /** `12 €` as rolling Doto digits (value mode: only changed columns roll – the Monat/Jahr switch). */
@@ -67,6 +67,35 @@ export function Mark({ on, delay = 0, className }: { on: boolean; delay?: number
     >
       <motion.path d="M5 12.5l4.2 4.2L19 7" initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ ...tween.draw, delay }} />
     </svg>
+  );
+}
+
+/**
+ * V15 Testmodus: Stripe runs in its sandbox (`usePurchaseGate().testMode`) – a calm, always-visible note: nothing is charged, Stripe's
+ * public test card, and (legal texts missing) that Impressum / AGB / Datenschutz are drafts. No ping, no motion beyond the first fade.
+ * `compact`: smaller type and padding for the order window.
+ */
+export function TestModeNotice({ className, compact = false }: { className?: string; compact?: boolean }) {
+  const gate = usePurchaseGate();
+  const reduced = useReducedFx();
+  if (!gate.testMode) return null;
+  return (
+    <motion.div
+      role="note"
+      data-testid="billing-testmode"
+      data-legal-draft={gate.legalDraft ? "" : undefined}
+      className={cn("flex items-start gap-3 rounded-2xl border border-warn/25 bg-warn/[0.06]", compact ? "px-3 py-2" : "px-4 py-3", className)}
+      initial={reduced ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={tween.fade}
+    >
+      <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-warn" />
+      <span className={cn("min-w-0 flex-1 leading-snug", compact ? "text-[12px]" : "text-[13px]")}>
+        <strong className="font-semibold text-fg">{BILLING.testTitle}</strong>
+        <span className="text-mute"> – {BILLING.testText}</span>
+        {gate.legalDraft && <span className="block text-mute" data-testid="billing-testmode-legal">{BILLING.testLegalDraft}</span>}
+      </span>
+    </motion.div>
   );
 }
 

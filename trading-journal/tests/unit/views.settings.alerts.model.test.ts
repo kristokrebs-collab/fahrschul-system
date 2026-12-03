@@ -50,7 +50,7 @@ describe("channel gates", () => {
   });
 
   it("phone: the plan first (with the next step), then the server, then the confirmed number", () => {
-    expect(channelGate("phone", view({ limits: { alertChannels: 2, phoneCallsPerMonth: 0 } }))).toEqual({ state: "locked", message: "Anrufe gibt es ab Premium.", next: { label: "Tarife ansehen", page: "preise" } });
+    expect(channelGate("phone", view({ limits: { alertChannels: 2, phoneCallsPerMonth: 0 } }))).toEqual({ state: "locked", message: "Anrufe gibt es ab Premium.", next: { label: "Premium wählen", plan: "premium" } });
     expect(channelGate("phone", view({ phone: { configured: false, verifyConfigured: false, status: "none", masked: null } }))).toMatchObject({ state: "setup" });
     expect(channelGate("phone", view({ phone: { configured: true, verifyConfigured: false, status: "none", masked: null } })).state).toBe("setup");
     expect(channelGate("phone", view({ phone: { configured: true, verifyConfigured: true, status: "pending", masked: null } })).state).toBe("connect");

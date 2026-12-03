@@ -500,14 +500,20 @@ export function PayWindow() {
             >
               <h2 id={titleId} className="pw-title pw-abs" style={at(ROWS.title)}>
                 {embedded ? PAY.title : ORDER.title}
-                {embedded && source === "demo" && (
+                {embedded && source === "demo" ? (
                   <span className="pw-demo" data-testid="pay-demo-badge">
                     DEMO
                   </span>
+                ) : (
+                  gate.testMode && (
+                    <span className="pw-demo" data-testid="pay-test-badge">
+                      {PAY.testBadge}
+                    </span>
+                  )
                 )}
               </h2>
-              <p className="pw-sub pw-abs" style={at(ROWS.sub)}>
-                {embedded ? (source === "demo" ? PAY.subDemo : PAY.sub) : ORDER.lead}
+              <p className="pw-sub pw-abs" style={at(ROWS.sub)} data-testid={gate.testMode ? "pay-test-note" : undefined}>
+                {embedded && source === "demo" ? PAY.subDemo : gate.testMode ? PAY.subTest : embedded ? PAY.sub : ORDER.lead}
               </p>
               {!gate.open ? (
                 <div className="pw-abs" style={at(ROWS.holderLabel)}>
@@ -651,7 +657,9 @@ export function PayWindow() {
                   </span>
                 </div>
                 <p className="pw-note">
-                  {ORDER.notAdvice} {!legalConfig().draftsReviewed && ORDER.draft}{" "}
+                  {ORDER.notAdvice}{" "}
+                  {gate.testMode && <span data-testid="pay-test-card">{PAY.testCardRest} </span>}
+                  {gate.testMode && gate.legalDraft ? <span data-testid="pay-test-draft">{PAY.testDraft}</span> : !legalConfig().draftsReviewed && ORDER.draft}{" "}
                   <button
                     type="button"
                     className="touch-hit"

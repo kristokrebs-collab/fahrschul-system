@@ -620,6 +620,8 @@ export async function billingConfig(): Promise<BillingConfig> {
     enabled,
     purchaseOpen: gate.open,
     ...(gate.open ? {} : { purchaseBlockedBy: gate.blockedBy }),
+    testMode: gate.testMode,
+    legalDraft: gate.legalDraft,
     automaticTax: automaticTax(),
     consentHash: await serverConsentHash(),
     mailReady: contractMailReady(),

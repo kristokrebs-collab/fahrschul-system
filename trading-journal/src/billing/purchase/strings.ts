@@ -70,6 +70,12 @@ export const PAY = {
   title: "Zahlungsdaten",
   sub: "Die Karte geht direkt an Stripe – wir sehen sie nie.",
   subDemo: "Demo ohne Zahlung · Testkarte 4242 4242 4242 4242",
+  /** V15: Stripe's sandbox – the order is real at Stripe's test side, nothing is charged. */
+  testBadge: "TESTMODUS",
+  subTest: "Es wird nichts abgebucht · Testkarte 4242 4242 4242 4242",
+  /** the rest of the test-card hint (the sub line must stay one line in the landscape window) */
+  testCardRest: "Testkarte: Ablaufdatum und CVC beliebig.",
+  testDraft: "Impressum, AGB und Datenschutz sind Entwürfe mit Platzhaltern – Prüfung durch Anwalt nötig.",
   holder: "KARTENINHABER",
   holderPh: "Vor- und Nachname",
   number: "KARTENNUMMER",

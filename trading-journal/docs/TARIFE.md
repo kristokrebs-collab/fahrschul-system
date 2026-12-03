@@ -32,6 +32,17 @@ der Browser spiegelt ihn. Solange Zahlungen nicht eingerichtet sind, ist nichts 
   gezeigt (nicht auf der Preisseite, nicht im Konto). Sie werden sichtbar, sobald das Paket sie durchsetzt (`LIMIT_INFO[...].state` auf `live`).
 - Die Vergleichsmatrix auf der Preisseite ist nach **Nutzerzielen** gruppiert (dieselben Namen wie die Kacheln der Seite „Funktionen“) und klappbar.
 
+## Verkauf und Preisanzeige (V15, 03.12.2026)
+
+- Jede Tarifkarte nennt den fälligen Betrag (Jahrespreis groß, Monatswert nur zum Vergleich), „pro Sitz“ beim Team mit Summe der Sitze,
+  **„inkl. USt.“** und darunter die Testphase („14 Tage kostenlos testen · danach jederzeit zum Laufzeitende kündbar“). Hat das Konto schon
+  getestet, steht dort nur „Jederzeit zum Laufzeitende kündbar“. Ob es eine Testphase gibt, entscheidet der Server bei der Bestellung.
+- Die Preise in Euro sind Endpreise für Verbraucher (`PRICE_TAX_NOTE`). Ob das steuerlich und rechtlich so stimmt, prüft der Betreiber mit Steuerberatung und Anwalt.
+- **Testmodus:** Mit einem Stripe-Sandbox-Schlüssel kann man ohne Rechtsangaben bestellen; nichts wird abgebucht, ein Hinweis steht auf der
+  Preisseite und im Bestellfenster (`docs/BETREIBER-AUFGABEN.md`, Abschnitt Testmodus). Mit Live-Schlüssel ohne Rechtsangaben bleibt der Kauf gesperrt.
+- Jeder Upgrade-Knopf (Funktionssperre, Limit-Hinweis, Konto, Alarme) öffnet das Tarif-Fenster mit Preis und „Weiter zur Zahlung“ bzw.
+  „<Tarif> auswählen“ und von dort das Bestellfenster – keiner führt nur auf die Preisseite.
+
 <!-- tarife:start (erzeugt aus src/billing/plans.ts und tariff.ts – nicht von Hand ändern) -->
 
 ### Preise (unverändert)

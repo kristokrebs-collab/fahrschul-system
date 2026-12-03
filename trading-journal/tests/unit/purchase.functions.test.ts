@@ -14,7 +14,7 @@ import { consentSetHash, CONSENT_TEXT, CONSENT_TEXT_VERSION, newOrderId } from "
 import { setSupabaseAdminForTests } from "../../netlify/functions/_lib/supabase";
 import { resetPaymentsReportForTests } from "../../netlify/functions/_lib/plan";
 import { setStripeApiForTests, checkoutSubmitText, type StripeApi } from "../../netlify/functions/_lib/stripe";
-import { assertSameOrigin, legalReady, purchaseGate, returnUrls } from "../../netlify/functions/_lib/purchase";
+import { assertSameOrigin, legalReady, purchaseGate, returnUrls, stripeKeyMode } from "../../netlify/functions/_lib/purchase";
 import { setMailFetchForTests } from "../../netlify/functions/_lib/alertWatch/mail";
 import { buildContractMail, formatStamp } from "../../netlify/functions/_lib/contractMail";
 import { normalizeEmail } from "../../netlify/functions/_lib/contractRequest";
@@ -371,9 +371,10 @@ describe("the purchase flow stays LOCKED until Stripe and the operator's legal t
     expect(legalReady()).toBe(true);
   });
 
-  it("without legal texts: 503 purchase_closed, no consent rows, no Stripe session – a Stripe key alone does not open it", async () => {
+  it("without legal texts: 503 purchase_closed, no consent rows, no Stripe session – a LIVE Stripe key alone does not open it", async () => {
     set(LEGAL_ENV, false);
-    expect(purchaseGate()).toEqual({ open: false, blockedBy: ["legal"] });
+    process.env.STRIPE_SECRET_KEY = "sk_live_x";
+    expect(purchaseGate()).toEqual({ open: false, blockedBy: ["legal"], testMode: false, legalDraft: true });
     const res = await checkout(order());
     expect(res.status).toBe(503);
     expect((res.body.error as { code: string }).code).toBe("purchase_closed");
@@ -392,14 +393,90 @@ describe("the purchase flow stays LOCKED until Stripe and the operator's legal t
 
   it("billing-status tells the browser: purchaseOpen, why not, Stripe Tax, the consent hash, mail", async () => {
     const open = (await call(statusFn, req("/api/v1/billing/status"))).body.config as Record<string, unknown>;
-    expect(open).toMatchObject({ enabled: true, purchaseOpen: true, automaticTax: false, mailReady: true, consentHash: HASH });
+    expect(open).toMatchObject({ enabled: true, purchaseOpen: true, automaticTax: false, mailReady: true, consentHash: HASH, testMode: true, legalDraft: false });
     expect(open.purchaseBlockedBy).toBeUndefined();
     set(LEGAL_ENV, false);
     delete process.env.RESEND_API_KEY;
+    process.env.STRIPE_SECRET_KEY = "sk_live_x";
     process.env.STRIPE_AUTOMATIC_TAX = "true";
-    const closed = (await call(statusFn, req("/api/v1/billing/status"))).body.config as Record<string, unknown>;
-    expect(closed).toMatchObject({ enabled: true, purchaseOpen: false, purchaseBlockedBy: ["legal"], automaticTax: true, mailReady: false });
-    delete process.env.STRIPE_AUTOMATIC_TAX;
+    try {
+      const closed = (await call(statusFn, req("/api/v1/billing/status"))).body.config as Record<string, unknown>;
+      expect(closed).toMatchObject({ enabled: true, purchaseOpen: false, purchaseBlockedBy: ["legal"], automaticTax: true, mailReady: false, testMode: false, legalDraft: true });
+    } finally {
+      delete process.env.STRIPE_AUTOMATIC_TAX;
+    }
+  });
+});
+
+/* ------------------------------------------------------------------ V15: Testmodus (Stripe sandbox) × legal texts */
+
+describe("V15 Testmodus: Stripe's sandbox opens the flow without the legal texts – a live key never does", () => {
+  const subscribeOrder = (body: unknown) => call(subscribeFn, req("/api/v1/billing/subscribe", { body, user: U1 }));
+  const cases = [
+    { key: "sk_test_x", legal: true, open: true, testMode: true, legalDraft: false },
+    { key: "sk_test_x", legal: false, open: true, testMode: true, legalDraft: true },
+    { key: "rk_test_x", legal: false, open: true, testMode: true, legalDraft: true },
+    { key: "sk_live_x", legal: true, open: true, testMode: false, legalDraft: false },
+    { key: "sk_live_x", legal: false, open: false, testMode: false, legalDraft: true },
+    { key: "rk_live_x", legal: false, open: false, testMode: false, legalDraft: true },
+    // a key of an unknown form is never taken for the sandbox
+    { key: "sk_x", legal: false, open: false, testMode: false, legalDraft: true },
+  ] as const;
+
+  it("stripeKeyMode reads only Stripe's own prefixes", () => {
+    expect(stripeKeyMode("sk_test_51Abc")).toBe("test");
+    expect(stripeKeyMode("rk_test_51Abc")).toBe("test");
+    expect(stripeKeyMode("sk_live_51Abc")).toBe("live");
+    expect(stripeKeyMode(" sk_live_51Abc ")).toBe("live");
+    for (const bad of ["", "pk_test_51Abc", "sk_test_", "test_sk_51", "whsec_x"]) expect(stripeKeyMode(bad)).toBeNull();
+  });
+
+  for (const c of cases) {
+    it(`${c.key} × Rechtsangaben ${c.legal ? "vorhanden" : "fehlen"} → ${c.open ? "offen" : "gesperrt"}${c.testMode ? " (Testmodus)" : ""}: gate, billing-status, billing-checkout, billing-subscribe`, async () => {
+      process.env.STRIPE_SECRET_KEY = c.key;
+      set(LEGAL_ENV, c.legal);
+      expect(purchaseGate()).toEqual({ open: c.open, blockedBy: c.open ? [] : ["legal"], testMode: c.testMode, legalDraft: c.legalDraft });
+      const cfg = (await call(statusFn, req("/api/v1/billing/status"))).body.config as Record<string, unknown>;
+      expect(cfg).toMatchObject({ enabled: true, purchaseOpen: c.open, testMode: c.testMode, legalDraft: c.legalDraft });
+      const co = await checkout(order());
+      embedded();
+      const sub = await subscribeOrder(order());
+      if (c.open) {
+        expect(co.status).toBe(200);
+        expect(stripe.sessions).toHaveLength(1);
+        expect(sub.status).toBe(200);
+        expect(sub.body).toMatchObject({ kind: "setup" });
+      } else {
+        for (const r of [co, sub]) {
+          expect(r.status).toBe(503);
+          expect((r.body.error as { code: string }).code).toBe("purchase_closed");
+        }
+        expect(stripe.sessions).toHaveLength(0);
+        expect(db.tables.consents).toHaveLength(0);
+      }
+    });
+  }
+
+  it("a LIVE publishable key the functions can see never lets a sandbox secret key open the flow without legal texts", async () => {
+    set(LEGAL_ENV, false);
+    process.env.VITE_STRIPE_PUBLISHABLE_KEY = "pk_live_abcdefghijklmnop";
+    try {
+      expect(purchaseGate()).toMatchObject({ open: false, testMode: false, legalDraft: true });
+      const res = await checkout(order());
+      expect(res.status).toBe(503);
+      process.env.VITE_STRIPE_PUBLISHABLE_KEY = "pk_test_abcdefghijklmnop";
+      expect(purchaseGate()).toMatchObject({ open: true, testMode: true });
+    } finally {
+      delete process.env.VITE_STRIPE_PUBLISHABLE_KEY;
+    }
+  });
+
+  it("without Stripe the sandbox rule changes nothing: billing_unavailable", async () => {
+    set(ENV, false);
+    const res = await checkout(order());
+    expect(res.status).toBe(503);
+    expect((res.body.error as { code: string }).code).toBe("billing_unavailable");
+    expect(purchaseGate()).toEqual({ open: false, blockedBy: ["stripe", "legal"], testMode: false, legalDraft: true });
   });
 });
 

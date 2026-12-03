@@ -48,6 +48,14 @@ export interface BillingConfig {
   purchaseOpen?: boolean;
   /** Why it is locked (`stripe`: no secret key / price; `legal`: Impressum / AGB / Datenschutz of the operator missing). */
   purchaseBlockedBy?: PurchaseBlock[];
+  /**
+   * V15: Stripe runs in its SANDBOX (the server's secret key is a test-mode key): nothing is charged, Stripe's test cards work. The server then opens
+   * the purchase flow even while the legal texts are missing (`legalDraft`) – the browser shows the test banner and keeps it shut when its
+   * own publishable key is a LIVE one (a mixed set-up is never sold). Absent (older server) = not the test mode.
+   */
+  testMode?: boolean;
+  /** V15: the operator's legal texts are incomplete – the in-app drafts with placeholders stand in (only in the test mode the flow is open). */
+  legalDraft?: boolean;
   /** Stripe Tax is on (`STRIPE_AUTOMATIC_TAX`): the checkout shows the tax; off = the amounts are the list prices, tax is the operator's matter. */
   automaticTax?: boolean;
   /** SHA-256 of the consent wordings the server knows (`src/legal/consentRecord.ts`) – the order sheet compares it with its own. */

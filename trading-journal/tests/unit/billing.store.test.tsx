@@ -194,9 +194,59 @@ describe("store flows", () => {
     expect(useUi.getState().toasts.at(-1)).toMatchObject({ kind: "info", title: "Bestellung noch nicht freigeschaltet" });
     expect(String(useUi.getState().toasts.at(-1)?.detail)).toMatch(/Impressum, AGB und Datenschutz des Betreibers fehlen noch/);
     expect(String(useUi.getState().toasts.at(-1)?.detail)).not.toMatch(/alle Funktionen freigeschaltet/);
-    expect(purchaseOpenOf({ ...CONFIG, purchaseOpen: false, purchaseBlockedBy: ["legal"] }, "open")).toEqual({ open: false, blockedBy: ["legal"] });
-    expect(purchaseOpenOf(CONFIG, "closed")).toEqual({ open: false, blockedBy: ["stripe"] });
-    expect(purchaseOpenOf(CONFIG, "open")).toEqual({ open: true, blockedBy: [] });
+    expect(purchaseOpenOf({ ...CONFIG, purchaseOpen: false, purchaseBlockedBy: ["legal"] }, "open")).toMatchObject({ open: false, blockedBy: ["legal"] });
+    expect(purchaseOpenOf(CONFIG, "closed")).toMatchObject({ open: false, blockedBy: ["stripe"] });
+    expect(purchaseOpenOf(CONFIG, "open")).toMatchObject({ open: true, blockedBy: [] });
+  });
+
+  it("V15 Testmodus: live/test publishable key × legal texts present/missing – a test-only opening never sells with a live key", () => {
+    // what the server says for each case (purchase.ts): sandbox key → open (+ testMode), live key without legal texts → locked
+    const server = (sandbox: boolean, legal: boolean) => ({
+      ...CONFIG,
+      purchaseOpen: sandbox || legal,
+      ...(sandbox || legal ? {} : { purchaseBlockedBy: ["legal" as const] }),
+      testMode: sandbox,
+      legalDraft: !legal,
+    });
+    const rows = [
+      // server sandbox, legal texts, publishable key mode → open, test banner
+      [true, false, "test", true, true],
+      [true, true, "test", true, true],
+      [true, false, null, true, true], // no publishable key: the order hands over to Stripe Checkout (the sandbox too)
+      [true, false, "live", false, false], // mixed set-up: locked
+      [true, true, "live", true, false], // legal texts complete: the server's word stands, no test banner beside a live key
+      [false, true, "live", true, false],
+      [false, false, "live", false, false],
+      [false, false, "test", false, false],
+      [false, true, "test", true, false],
+    ] as const;
+    for (const [sandbox, legal, key, open, banner] of rows) {
+      const g = purchaseOpenOf(server(sandbox, legal), "open", key);
+      expect({ sandbox, legal, key, open: g.open, banner: g.testMode }).toEqual({ sandbox, legal, key, open, banner });
+      if (!open) expect(g.blockedBy).toEqual(["legal"]);
+      expect(g.legalDraft).toBe(!legal);
+    }
+    // an older server without the fields: unchanged
+    expect(purchaseOpenOf({ ...CONFIG, purchaseOpen: true }, "open", "live")).toMatchObject({ open: true, testMode: false, legalDraft: false });
+  });
+
+  it("V15: an order before the server's answer is here (fresh page load of the mail link) asks the server first – then opens, no false „nicht eingerichtet“", async () => {
+    signIn();
+    handler = () => ({ body: status({ config: { ...CONFIG, testMode: true, legalDraft: true } }) });
+    expect(useBilling.getState().config).toBeNull();
+    requestOrder({ plan: "team", interval: "month", seats: 3 });
+    expect(useBilling.getState().order.open).toBe(false);
+    await vi.waitFor(() => expect(useBilling.getState().order.open).toBe(true));
+    expect(useBilling.getState().order.draft).toMatchObject({ plan: "team", interval: "month", seats: 3 });
+    expect(calls.filter((c) => c.url.pathname === "/api/v1/billing/status")).toHaveLength(1);
+    expect(useUi.getState().toasts).toHaveLength(0);
+  });
+
+  it("V15 Testmodus: requestOrder opens the order sheet in the sandbox although the legal texts are missing", () => {
+    signIn();
+    useBilling.setState({ config: { ...CONFIG, purchaseOpen: true, testMode: true, legalDraft: true }, order: { open: false, draft: null, loaded: false, openedAt: 0 } });
+    requestOrder({ plan: "premium", interval: "year" });
+    expect(useBilling.getState().order).toMatchObject({ open: true, draft: { plan: "premium", interval: "year" } });
   });
 
   it("an order signed in opens the order sheet with exactly the choice (Team seats clamped)", () => {

@@ -41,7 +41,7 @@ export function parsePrefsView(raw: unknown): PrefsView | null {
 export type ChannelGate =
   | { state: "ok" }
   /** the plan does not have it: say what to do next */
-  | { state: "locked"; message: string; next: { label: string; page: "preise" } }
+  | { state: "locked"; message: string; next: { label: string; plan: "pro" | "premium" } }
   /** the server is not set up for it */
   | { state: "setup"; message: string }
   /** an account step is missing (the number is not confirmed, the address is not confirmed) */
@@ -64,7 +64,7 @@ export function channelGate(c: AlertChannel, v: PrefsView): ChannelGate {
     if (!v.email.hasEmail || !v.email.confirmed) return { state: "connect", message: GATE_TEXT.emailConnect };
     return { state: "ok" };
   }
-  if (!(v.limits.phoneCallsPerMonth > 0)) return { state: "locked", message: GATE_TEXT.phoneLocked, next: { label: "Tarife ansehen", page: "preise" } };
+  if (!(v.limits.phoneCallsPerMonth > 0)) return { state: "locked", message: GATE_TEXT.phoneLocked, next: { label: "Premium wählen", plan: "premium" } };
   if (!v.phone.configured) return { state: "setup", message: GATE_TEXT.phoneSetup };
   if (!v.phone.verifyConfigured) return { state: "setup", message: GATE_TEXT.phoneVerifySetup };
   if (v.phone.status !== "verified") return { state: "connect", message: GATE_TEXT.phoneConnect };

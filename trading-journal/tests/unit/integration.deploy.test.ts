@@ -64,12 +64,14 @@ describe("netlify.toml", () => {
     expect(directive("connect-src")).toEqual(expect.arrayContaining(["'self'", "https://fapi.binance.com", "wss://fstream.binance.com", "https://*.supabase.co", "wss://*.supabase.co"]));
     // the Labor's last-resort SPOT candles (labelled "Spot, nicht Futures"): exactly this one extra market-data host
     expect(directive("connect-src")).toContain("https://data-api.binance.vision");
-    expect(directive("img-src")).toEqual(expect.arrayContaining(["'self'", "data:", "blob:", "https://*.supabase.co"]));
+    // V15: Stripe's CSP advice – the card fields / 3-D Secure show images from *.stripe.com: images only, never a script or a frame
+    expect(directive("img-src")).toEqual(["'self'", "data:", "blob:", "https://*.supabase.co", "https://*.stripe.com"]);
     expect(directive("worker-src")).toEqual(["'self'", "blob:"]);
     expect(directive("frame-ancestors")).toEqual(["'none'"]);
     expect(directive("object-src")).toEqual(["'none'"]);
-    // Bitunix / Anthropic are server-side only; of Stripe exactly the three hosts of Stripe.js (no wildcard)
-    expect(csp).not.toMatch(/bitunix|anthropic|\*\.stripe/i);
+    // Bitunix / Anthropic are server-side only; of Stripe exactly the three hosts of Stripe.js (the one wildcard is the image rule above)
+    expect(csp).not.toMatch(/bitunix|anthropic/i);
+    expect(csp.match(/\*\.stripe/g)).toHaveLength(1);
     expect([...csp.matchAll(/https:\/\/[a-z.]*stripe\.com/g)].map((m) => m[0]).sort()).toEqual(["https://api.stripe.com", "https://hooks.stripe.com", "https://js.stripe.com", "https://js.stripe.com"]);
     expect(toml).toMatch(/Strict-Transport-Security = "max-age=63072000; includeSubDomains"/);
     // the microphone is allowed for the app itself only: the assistant's voice input (F74) and the voice note (F31) need it, and
