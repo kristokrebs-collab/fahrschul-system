@@ -30,6 +30,7 @@ import type {
   SubscriptionSummary,
   TeamSeats,
 } from "./contract";
+import { publishableKeyMode, type KeyMode } from "./keyMode";
 import { DEFAULT_REFERRAL_TRIAL_DAYS, DEFAULT_TRIAL_DAYS, type PaidPlanId } from "./plans";
 import { announcePlanChange } from "./planChange";
 import { formatOrderParam, normalizeDraft, type OrderDraft } from "./purchase/order";
@@ -299,15 +300,35 @@ export function releaseBusy(): void {
 /**
  * The purchase flow may start (B4): the shop is `open` (Stripe set up) AND the server says the operator's legal texts are
  * complete (`config.purchaseOpen`; absent = an older server = locked – never an invented "open").
+ *
+ * V15 Testmodus: the server also opens it while the legal texts are missing when its Stripe key is a SANDBOX key (`config.testMode` +
+ * `config.legalDraft`). The browser checks its own half: such a test-only opening is refused when the build's publishable key is a LIVE
+ * one (`pk_live_…` – a mixed set-up never sells). Legal texts complete → the server's word is enough, test or live. `testMode` tells the
+ * UI to show the banner „TESTMODUS – es wird nichts abgebucht“.
  */
-export function purchaseOpenOf(config: BillingConfig | null, mode: BillingMode): { open: boolean; blockedBy: ("stripe" | "legal")[] } {
-  if (mode === "off") return { open: false, blockedBy: [] };
-  if (mode === "closed" || !config || !config.enabled) return { open: false, blockedBy: ["stripe"] };
-  if (config.purchaseOpen === true) return { open: true, blockedBy: [] };
-  return { open: false, blockedBy: config.purchaseBlockedBy?.length ? config.purchaseBlockedBy : ["legal"] };
+export interface PurchaseGateState {
+  open: boolean;
+  blockedBy: ("stripe" | "legal")[];
+  /** Stripe's sandbox (server key `sk_test_…`, the build's key not a live one): the test banner shows. */
+  testMode: boolean;
+  /** The operator's legal texts are missing – the drafts stand in (only possible together with `testMode` while open). */
+  legalDraft: boolean;
 }
 
-export function usePurchaseGate(): { open: boolean; blockedBy: ("stripe" | "legal")[] } {
+export function purchaseOpenOf(config: BillingConfig | null, mode: BillingMode, keyMode: KeyMode = publishableKeyMode()): PurchaseGateState {
+  if (mode === "off") return { open: false, blockedBy: [], testMode: false, legalDraft: false };
+  if (mode === "closed" || !config || !config.enabled) return { open: false, blockedBy: ["stripe"], testMode: false, legalDraft: false };
+  const testMode = config.testMode === true && keyMode !== "live";
+  const legalDraft = config.legalDraft === true;
+  if (config.purchaseOpen === true) {
+    // a test-only opening (legal texts missing) with a live publishable key in the browser: never
+    if (legalDraft && !testMode) return { open: false, blockedBy: ["legal"], testMode: false, legalDraft };
+    return { open: true, blockedBy: [], testMode, legalDraft };
+  }
+  return { open: false, blockedBy: config.purchaseBlockedBy?.length ? config.purchaseBlockedBy : ["legal"], testMode, legalDraft };
+}
+
+export function usePurchaseGate(): PurchaseGateState {
   const config = useBilling((s) => s.config);
   const mode = useBillingMode();
   return purchaseOpenOf(config, mode);
