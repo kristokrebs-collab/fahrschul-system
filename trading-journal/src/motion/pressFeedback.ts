@@ -35,6 +35,8 @@ export const PRESS_OUT = springCurve(PRESS_SPRING, 20);
 export const PRESS_MIN_MS = 80;
 /** Finger on a card or wide row: the press waits this long, so a scroll that starts on it does not make the list flicker (as native lists do). */
 export const PRESS_TOUCH_DELAY_MS = 70;
+/** How long a held press looks for a second player of the same press (Motion `whileTap`), ms. */
+export const PRESS_WATCH_MS = 600;
 /** Deckkraft statt Bewegung: Text-Links, „Bewegung reduzieren“. */
 export const PRESS_DIM = 0.62;
 export const PRESS_DIM_MS = 90;
@@ -111,14 +113,15 @@ function sink(p: Press): void {
   });
   p.down.id = "press";
   if (reducedOrDim) return;
-  // someone else already plays this press (Motion `whileTap` writes an inline scale within its first frames): step back at once
+  // someone else already plays this press (Motion `whileTap` writes an inline scale – within its first frames, later on a busy
+  // main thread): step back as soon as it shows, for as long as the press is held
   const mine = p.down;
   const watch = () => {
     if (p.down !== mine) return;
     if (/scale/.test(p.el.style.transform)) {
       mine.cancel();
       p.down = null;
-    } else if (now() - p.at < PRESS_IN_MS) requestAnimationFrame(watch);
+    } else if (now() - p.at < PRESS_WATCH_MS) requestAnimationFrame(watch);
   };
   requestAnimationFrame(watch);
 }
