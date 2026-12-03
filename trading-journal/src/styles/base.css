@@ -36,6 +36,24 @@ body {
    feedback is our own (whileTap / ripple / :active), so the system flash is off. */
 html {
   -webkit-tap-highlight-color: transparent;
+  /* Runde 15: kein Doppeltipp-Zoom (und damit kein Klickverzug) – Zwei-Finger-Zoom und Rollen bleiben */
+  touch-action: manipulation;
+}
+/* Runde 15: ein Doppeltipp auf etwas Anklickbares markiert keinen Text; der Fokusring blendet weich ein (Ebene `base`: jede eigene
+   Animation eines Elements geht vor). Der Druck selbst: `src/motion/pressFeedback.ts`. */
+@layer base {
+  :where(summary, [role="button"], [role="option"], .cursor-pointer) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  :focus-visible {
+    animation: fx-ring 0.16s ease-out;
+  }
+}
+@keyframes fx-ring {
+  from {
+    outline-color: transparent;
+  }
 }
 
 /* The height of the section strip (`SectionNav`), read only by `html`'s scroll-padding below. Registered as a length that does

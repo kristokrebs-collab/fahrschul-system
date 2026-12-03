@@ -1,3 +1,4 @@
+import { goLabel } from "@/primitives/Go";
 import { animate, AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { explainSetup } from "@/domain/explain";
@@ -174,7 +175,7 @@ export function RankingCard() {
                       <ExplanationView bare d={explainSetup(c, view.list, settings.currency)} />
                       <StaggerItem>
                         <Button size="sm" className="mt-3" onClick={() => goTrades(c.id)}>
-                          {RANKING_TRADES_BUTTON}
+                          {goLabel(RANKING_TRADES_BUTTON)}
                         </Button>
                       </StaggerItem>
                     </>

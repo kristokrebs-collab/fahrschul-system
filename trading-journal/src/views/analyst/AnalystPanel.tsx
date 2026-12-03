@@ -8,6 +8,7 @@
  * there says "keine Daten"; there is NO consensus ("kein Konsens, nur gemeldete Zahlen") and no price. Nothing is stored and
  * nothing is traded. Lazy-ready: `lazy(() => import("@/views/analyst/AnalystPanel"))`.
  */
+import { goLabel } from "@/primitives/Go";
 import { useEffect, useId, useRef, useState } from "react";
 import { dateDe } from "@/domain/analyst";
 import { seedFromAnalyst } from "@/domain/dcf";
@@ -226,7 +227,7 @@ function Ready({ a, onUseInDcf, onStartThesis, onCreatePlan }: { a: Analysis; on
               )}
               {onCreatePlan && (
                 <Button size="sm" onClick={() => onCreatePlan(a.ticker)} data-testid="analyst-create-plan">
-                  {AN.createPlan}
+                  {goLabel(AN.createPlan)}
                 </Button>
               )}
             </div>

@@ -43,7 +43,7 @@ export function FeatureLinks({
           data-feature-link={it.id}
         >
           {it.label}
-          <span aria-hidden="true">→</span>
+          <span aria-hidden="true" className="fx-go">→</span>
         </button>
       ))}
     </nav>

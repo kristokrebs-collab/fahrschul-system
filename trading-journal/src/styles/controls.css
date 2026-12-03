@@ -33,6 +33,58 @@ button[data-status="error"] {
   animation: fx-shake 0.35s ease-in-out;
 }
 
+/* Hauptaktion, Glas an (Runde 15): das Licht folgt dem Finger – ein weicher Schein in der Akzentfarbe in der Welle-Ebene, dort wo der Zeiger liegt
+   (`--lx` / `--ly` setzt Button.tsx); er blendet beim Drücken ein (Maus: schon beim Überfahren, schwächer). Flach: nur der Farbwechsel. */
+html[data-glass="on"] [data-variant="primary"] > .btn-fx::before {
+  content: "";
+  position: absolute;
+  inset: -60px auto auto -60px;
+  width: 120px;
+  height: 120px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-signal) 28%, transparent), transparent);
+  translate: var(--lx, 60px) var(--ly, 20px);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+html[data-glass="on"] [data-variant="primary"]:active > .btn-fx::before {
+  opacity: 1;
+}
+@media (hover: hover) {
+  html[data-glass="on"] [data-variant="primary"]:hover:not(:active, :disabled) > .btn-fx::before {
+    opacity: 0.6;
+  }
+}
+
+/* Pfeil am Ende eines Knopfs, Links oder einer Karte (`goLabel`, Runde 15): rückt beim Überfahren ein Stück vor, beim Drücken etwas weiter */
+.fx-go {
+  display: inline-block;
+  transition: translate 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+:is(button, a, [role="button"]):active .fx-go {
+  translate: 4px;
+}
+@media (hover: hover) {
+  :is(button, a, [role="button"]):hover:not(:active) .fx-go {
+    translate: 3px;
+  }
+}
+
+/* Überfahren (nur Zeiger, Runde 15): jede anklickbare Fläche hebt sich ruhig – eine Lichtkante oben und ein Hauch Schleier in der Tinte des
+   Themas. Ebene `base`: wer seinen eigenen Schatten setzt, behält ihn. Text-Knöpfe (unterstrichen) antworten mit ihrer Linie, Formen im SVG mit Deckkraft. */
+@layer base {
+  @media (hover: hover) {
+    :where(button, summary, [role="button"], [role="option"], .cursor-pointer):where(:not(:disabled, .underline)):hover {
+      box-shadow:
+        inset 0 1px 0 rgb(var(--gl-ink) / 0.14),
+        inset 0 0 0 99px rgb(var(--gl-ink) / 0.045);
+    }
+    svg .cursor-pointer:hover,
+    [role="switch"]:hover .gl-bead {
+      opacity: 0.8;
+    }
+  }
+}
+
 /* Platz für das längere von zwei Wörtern: <span class="fx-reserve" data-reserve="Kopieren">…</span> (kein Text im DOM) */
 .fx-reserve {
   display: inline-grid;

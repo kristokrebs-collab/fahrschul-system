@@ -8,6 +8,7 @@ import { bootMarket } from "@/app/marketBoot";
 import { preloadPage } from "@/app/pages";
 import { installThemeTransition } from "@/app/themeTransition";
 import { MotionRoot } from "@/motion/MotionRoot";
+import { installPressFeedback } from "@/motion/pressFeedback";
 import { bootJournal, useJournal } from "@/store/journalStore";
 import { installRouter } from "@/store/router";
 import { applyInitialTheme, useTheme } from "@/store/themeStore";
@@ -36,6 +37,8 @@ function boot(): void {
   void bootJournal();
   installRouter();
   bootMarket();
+  // Runde 15: everything clickable answers a press (one passive listener, `src/motion/pressFeedback.ts`)
+  installPressFeedback();
   // opened on one of the tabs that are chunks of their own (a reload on #trades …): fetch it in parallel with the first render
   preloadPage(useUi.getState().page);
   // e2e only (flag set by the Playwright seed, `src/app/e2eHooks.ts`): the stores the specs read and write

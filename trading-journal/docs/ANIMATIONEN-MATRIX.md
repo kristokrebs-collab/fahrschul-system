@@ -566,3 +566,73 @@ Stand 2026-11-27. Ablauf, Zeiten, Kurven und alle Pflichttexte der beiden Fenste
 - **Mit der Glas-Schicht korrigiert (nur dort):** die Zeilen des Formulars stehen enger (`--pw-top-g`), damit Vertrauenszeile, Hinweis und „Tarif im Detail“ ohne Rollen in die Spalte passen (vorher unter dem Falz); „Heute fällig“ klebt am Fuß der Übersicht (vorher bei Testphase / Sitzen unter dem Falz); auf dem Handy steht der Status unter der gehobenen Karte (vorher lag der Haken auf der Karte); der Schließen-Knopf des Handy-Fensters ist in Tintenfarbe sichtbar.
 - Belege: `tests/unit/billing.glassWindows.test.tsx` (17), `tests/e2e/kaufstrecke.spec.ts` („Bezahlfenster Glas / Flach“, axe dunkel + hell auf Glas), `tests/e2e/auth-b.spec.ts` („Glas / Flach“), `tests/e2e/showroom.spec.ts` (Fuß passt, Status unter der Karte, kein Schein im Fehlerfall). Grenze: auf einem echten Tablet nicht gesehen, nur im Chromium der Testumgebung; mit echtem Stripe-Schlüssel wurden die Felder nur geladen, fokussiert und leer abgeschickt (keine Kartennummer getippt, nichts an Stripe gesendet).
 
+## Runde 15 – Rückmeldung aller Anklickbaren (Zusatz, keiner der 177 Punkte)
+
+Stand 2026-12-03. Auftrag: „alles Andrückbare animieren“. Statt jedes Element einzeln anzufassen, gibt es **eine** Rückmeldungs-Familie; gemessen wird sie an berechneten Stilen, nicht an Klassennamen.
+
+**Wie gemessen wurde** (`tests/e2e/feedbackAudit.ts`, Spec `tests/e2e/rueckmeldung-anklickbare.spec.ts`): Produktions-Build, alle 19 Seiten, dazu Menü, Suche, Trade-Editor, Trade-Details, Assistent, eine geöffnete Auswahlliste, das Tor (Konto erstellen) und ein Rechtstext. Anklickbar = `button`, `a[href]`, `summary`, Rollen `button · tab · menuitem · switch · checkbox · radio · option · link`, Beschriftung mit Kästchen, dazu alles, was nur über den Zeiger-Cursor als klickbar erkennbar ist (Zeilen, Formen im SVG). Je Element: Ändert sich der berechnete Stil (Element, `::before`/`::after`, erste Nachfahren) bei `:active` (per DevTools-Protokoll erzwungen), bei einem echten `pointerdown`, bei `:focus-visible`, bei `:hover` (erzwungen und – für Hover, den ein Skript spielt – mit einem Zeiger, der nacheinander jedes Element betritt)? Gelesen wird der fertige Zustand (alle angestoßenen Übergänge sind zu Ende). Die Schale (Seitenleiste, Kopfzeile) zählt auf jeder Seite mit.
+
+| Ansicht | Anklickbare | ohne Druck-Rückmeldung vorher → nachher | ohne Fokus-Rückmeldung vorher → nachher | ohne Hover-Rückmeldung vorher → nachher |
+|---|---|---|---|---|
+| Galaxy Tab 1692×978 (Finger) | 2316 | 1580 → 0 | 0 → 0 | – (kein Zeiger) |
+| Telefon 390×844 (Finger) | 1788 | 922 → 0 | 0 → 0 | – (kein Zeiger) |
+| Desktop 1440×900 (Maus) | 2316 | 1523 → 0 | 0 → 0 | 638 → 8 (benannt in `HOVER_OPEN` der Spec: Text-Verweise ohne Fläche, die gewählte Listenzeile, eine Glas-Kachel bei „Flach“) |
+
+**Lücken-Liste vorher (ohne Druck-Rückmeldung, größte Gruppen; Zahl = Vorkommen über alle Seiten, Galaxy Tab):**
+
+| Datei | Selector | Typ | Anzahl |
+|---|---|---|---|
+| `src/app/Sidebar.tsx`, `SidebarParts.tsx` | `a.sb-row`, `[data-testid=sidebar-legal · sidebar-night · sidebar-user · sidebar-toggle]` | Navigationszeile, Symbolknopf, Schalter | 361 + 76 |
+| `src/views/analyse/HeatmapCard.tsx` | `[data-testid=heat-cell]` | Kalender-/Rasterzelle | 168 |
+| `src/primitives/SectionNav.tsx` | `button.relative.inline-flex.min-h-8` | Reiter der Abschnittsleiste | 72 |
+| `src/views/labor/ui.tsx` | `button[role=radio].min-h-9.rounded-full` | Chip (Auswahl) | 69 |
+| `src/views/funktionen/FeatureRow.tsx`, `src/app/FeatureLinks.tsx` | `button.inline-flex.gap-1.underline` | Text-Knopf mit Pfeil | 27 |
+| `src/app/Header.tsx`, `DisplayActions.tsx`, `LocalModeBadge.tsx`, Assistent-Knopf | `button.tap…`, `[data-testid=assistant-button · local-badge]` | Kopfzeilen-Knöpfe | 73 |
+| `src/app/CommandNav.tsx` | `a.cmdnav-link.glass-chip` | Menüeintrag | 19 |
+| `src/views/termine/TermineCard.tsx`, `analyst/ThesisPanel.tsx` | `button.touch-hit.grid.w-full` | Zeile mit Klick | 15 |
+| `src/views/markt/SimilarCard.tsx`, `TrendStructureCard.tsx` | `button.num.min-h-8.rounded-full` | Chip (Zeitebene) | 14 |
+| `src/primitives/Fold.tsx` und einfache `<summary>` | `summary.cursor-pointer` | Aufklapper | 34 |
+| `src/views/markt/breakout/BreakoutSection.tsx`, `funktionen/GroupTile.tsx`, `preise/PlanComparison.tsx`, `berichte/ArchiveCard.tsx`, `markt/SimilarCard.tsx` | `[data-testid=breakout-card · funktionen-tile · compare-group-toggle · report-archive-row · similar-hit]` | Karte / Zeile mit Klick | 51 |
+| `src/views/insights/*` (EdgeScore, Mistakes, Discipline, Calendar) | `button.grid.min-h-11.w-full…`, `g.cursor-pointer`, `div[role=option]#heat-…` | Zeile, SVG-Form, Kalenderzelle | ≈ 330 |
+| `src/cloud/ui/AuthFields.tsx` | `.aw-check` (unsichtbares Kästchen über dem gezeichneten) | Checkbox | 2 |
+
+Das vollständige Inventar je Ansicht liegt als JSON beim Lauf (`FEEDBACK_DUMP=<Ordner>`).
+
+**Die Familie (eine Stelle je Zustand):**
+
+- **Druck – `src/motion/pressFeedback.ts`** (ein passiver Zuhörer am Fenster, in `main.tsx` eingehängt): das gedrückte Element sinkt per Web-Animation auf der Einzel-Eigenschaft `scale` ein (110 ms, `cubic-bezier(0.2, 0, 0, 1)`) und federt beim Loslassen zurück (Feder 700 / 30 als `linear()`-Kurve, ein kleiner Überschwinger, ≈ 0,3 s). Tiefe nach Größe: Chip / Symbolknopf 0,94 · Knopf, Reiter, Zeile 0,97 · Karte, breite Zeile 0,985. Ein Tipp, der kürzer ist als das Einsinken, zeigt trotzdem den ganzen Druck (mindestens 80 ms). Finger auf Karte / breiter Zeile: der Druck wartet 70 ms – beginnt ein Rollen, erscheint er gar nicht. Tastatur: Leertaste hält, Eingabetaste pulst. Text-Links im Fließtext, Formen im SVG und „Bewegung reduzieren“: Deckkraft 0,62 statt Bewegung. Nie: deaktivierte Elemente, Schieberegler, Tippfelder, Flächen über 45 % des Fensters (Abdunklung), `data-press="off"`. Spielt ein Element seinen Druck selbst (Motion `whileTap` schreibt `scale` in den Stil), tritt der Zuhörer in den ersten Bildern zurück – nichts sinkt doppelt. Kein React-Zustand, kein Layout, keine Stil-Neuberechnung der Seite.
+- **Hover (nur Zeiger) – `controls.css`, Ebene `base`:** jede anklickbare Fläche bekommt eine Lichtkante oben und einen Hauch Schleier in der Tinte des Themas (`--gl-ink`); wer einen eigenen Schatten setzt, behält ihn. Schalter: die Perle wird matter. SVG-Formen: Deckkraft.
+- **Fokus – `base.css`:** der Ring blendet weich ein (`fx-ring`, 160 ms; Knöpfe mit Ring-Schatten hatten ihren Übergang schon).
+- **Hauptaktion – `primitives/Button.tsx` + `controls.css`:** Glas an: ein weicher Schein in der Akzentfarbe folgt dem Finger / Zeiger (`--lx`, `--ly` auf der Welle-Ebene); Glas aus: nur der ruhige Farbwechsel. Mit „Bewegung reduzieren“ quetscht der Knopf nicht mehr (vorher skalierte Motion trotzdem auf 0,97), die Deckkraft wechselt.
+- **Pfeil am Ende – `primitives/Go.tsx` (`goLabel`) + `.fx-go`:** der Pfeil von „Alle ansehen →“, „Alle Trades mit dieser Grundlage →“, „Zum Einstiegs-Check →“, „Plan erstellen →“, der Verweise der Funktionen-Seite und des Menü-Finders rückt beim Überfahren 3 px, beim Drücken 4 px vor.
+- **Doppeltipp:** `touch-action: manipulation` am Dokument (kein Doppeltipp-Zoom, kein Klickverzug), keine Textmarkierung auf `summary`, Rollen-Knöpfen, Optionen und Zeilen mit Klick.
+- **Schon vorhanden und unverändert wiederverwendet:** Ladezustand ohne Breitenwechsel, Haken-Morph, einmaliges Schütteln (`Button`), gleitender Marker (`Segmented`, `SectionNav`), Daumen mit Feder und Druckverbreiterung (`Switch`), Haken zeichnet sich (`CheckboxRow`, `.fx-chip`), gleitende Hover-Platte (`HoverPill`, `hoverRect`).
+
+**Geprüft:** `tests/e2e/rueckmeldung-anklickbare.spec.ts` (Galaxy Tab, Telefon, Desktop): alle Seiten und Flächen ohne Lücke bei Druck und Fokus; sechs Beispiele mit echtem Zeiger (Primärknopf, Chip, Karte, Segmented, Schalter, Menüeintrag) sinken auf die Tiefe ihrer Stufe und stehen danach wieder in Ruhe, mit „Bewegung reduzieren“ wechselt nur die Deckkraft, der Fokusring erscheint mit der Tastatur; ein kurzer Finger-Tipp spielt Druck und Rückfederung, Layoutverschiebung 0. `tests/unit/motion.pressFeedback.test.ts` (16), `tests/unit/primitives.go.test.tsx` (4). `tests/e2e/controls-inp.spec.ts` um zwei Fälle ergänzt (Stern, Schalter).
+
+**Reaktionszeit (Event Timing, je drei Läufe, ms; gemessen während ein anderer Auftrag die Maschine mitbenutzte – die Streuung ist entsprechend):**
+
+| Element [Ansicht] | vorher | nachher |
+|---|---|---|
+| Auswahlliste (Feld antippen) [desktop] | Median 80/72/104 · schlechteste 96/104/128 · längste Aufgabe 69/0/50 | Median 88/96/88 · schlechteste 104/120/136 · längste Aufgabe 59/66/60 |
+| Button (Sekundär, groß) [desktop] | Median 56/72/72 · schlechteste 104/88/80 · längste Aufgabe 0/0/0 | Median 56/64/64 · schlechteste 96/80/80 · längste Aufgabe 0/0/0 |
+| Chip (gewählt wechseln) [desktop] | Median 24/24/16 · schlechteste 88/96/104 · längste Aufgabe 0/0/0 | Median 72/56/56 · schlechteste 96/120/104 · längste Aufgabe 0/0/0 |
+| Kopieren-Knopf [desktop] | Median 104/104/136 · schlechteste 160/136/168 · längste Aufgabe 0/0/0 | Median 120/136/120 · schlechteste 128/208/184 · längste Aufgabe 51/0/0 |
+| Schalter [desktop] | Median 264/256/264 · schlechteste 344/392/288 · längste Aufgabe 123/78/73 | Median 312/264/256 · schlechteste 376/288/288 · längste Aufgabe 101/76/77 |
+| Segmented (Grundlagen-Filter) [desktop] | Median 168/160/144 · schlechteste 200/200/192 · längste Aufgabe 52/0/0 | Median 160/160/160 · schlechteste 224/192/216 · längste Aufgabe 0/61/55 |
+| Stern (Funktionen merken) [desktop] | Median 64/64/72 · schlechteste 72/104/104 · längste Aufgabe 0/0/0 | Median 64/72/96 · schlechteste 72/112/120 · längste Aufgabe 0/0/0 |
+| Zeile zum Aufklappen (Preise, Fragen) [desktop] | Median 120/192/200 · schlechteste 216/224/256 · längste Aufgabe 0/0/0 | Median 200/200/224 · schlechteste 248/256/280 · längste Aufgabe 0/0/0 |
+| Auswahlliste (Feld antippen) [tablet] | Median 104/88/88 · schlechteste 120/120/104 · längste Aufgabe 50/0/60 | Median 80/80/88 · schlechteste 120/96/96 · längste Aufgabe 66/62/0 |
+| Button (Sekundär, groß) [tablet] | Median 128/96/88 · schlechteste 160/104/120 · längste Aufgabe 50/0/0 | Median 80/80/72 · schlechteste 88/88/80 · längste Aufgabe 0/0/0 |
+| Chip (gewählt wechseln) [tablet] | Median 48/32/40 · schlechteste 224/104/112 · längste Aufgabe 78/0/0 | Median 64/64/72 · schlechteste 72/96/80 · längste Aufgabe 0/0/0 |
+| Kopieren-Knopf [tablet] | Median 96/96/72 · schlechteste 144/104/144 · längste Aufgabe 56/0/0 | Median 80/88/80 · schlechteste 104/96/112 · längste Aufgabe 0/0/0 |
+| Schalter [tablet] | Median 264/232/264 · schlechteste 280/264/296 · längste Aufgabe 95/58/63 | Median 248/248/272 · schlechteste 296/288/280 · längste Aufgabe 109/94/69 |
+| Segmented (Grundlagen-Filter) [tablet] | Median 208/168/184 · schlechteste 344/208/256 · längste Aufgabe 146/52/83 | Median 176/160/168 · schlechteste 216/216/232 · längste Aufgabe 0/0/80 |
+| Stern (Funktionen merken) [tablet] | Median 80/72/64 · schlechteste 80/96/80 · längste Aufgabe 0/0/0 | Median 80/80/80 · schlechteste 88/96/88 · längste Aufgabe 0/0/0 |
+| Zeile zum Aufklappen (Preise, Fragen) [tablet] | Median 184/80/120 · schlechteste 280/248/184 · längste Aufgabe 0/0/0 | Median 88/80/80 · schlechteste 192/200/232 · längste Aufgabe 0/0/0 |
+
+Lesart: vorher und nachher liegen im Rauschen beieinander; die schlechteste Reaktion der Elemente mit leichter Wirkung bleibt unter 200 ms. Beim Chip steigt der Median (Desktop 16–24 → 56–72 ms), weil der Druck jetzt schon beim `pointerdown` ein Bild zeichnet – vorher zeichnete erst der Klick. Über 200 ms liegen – **vorher wie nachher** – der erste Schalter der Einstellungen, der Grundlagen-Filter und die Fragen der Preise-Seite: die Zeit steckt in ihrer Wirkung (Neuaufbau der Karte), nicht im Druck; das ist offen und nicht Teil dieses Pakets.
+
+**Bewusst nicht:** kein Konfetti, kein Dauer-Leuchten; kein Anheben (translate) beim Überfahren – Text bliebe sonst nicht pixelgenau stehen; keine Hover-Rückmeldung auf Touch-Geräten; Bezahl- und Anmelde-Logik unberührt (das Kästchen der Anmeldung antwortet über den globalen Druck). Erstlade-CSS 54,2 → 54,5 KiB (+0,3), Erstlade-JS 663,9 → 665,7 KiB.
+
+**21st.dev-Vorbilder (Idee übernommen, nichts kopiert):** „Press Depth“ (ddoemonn) und „Tactile 3D Button“ (bidyut10) – sichtbares Einsinken nach Größe; „Magnetic Liquid Button“ (himansujha) – Licht am Zeiger; „Tweenly Elastic Switch“ / „Switch“ (kuratlielia) – Daumen dehnt sich beim Halten (bei uns vorhanden, bestätigt); „Animated Tabs“ (educalvolpz) – gleitender Marker (vorhanden); „Fluid Hover Highlight“ (educalvolpz) und „Shared Layout Background“ – gleitende Hover-Platte (vorhanden: `HoverPill`); „Chevron Button“ (abushaidislam7) – Pfeil-Bewegung, bei uns als ruhige 3–4 px; „Checkbox“ (pmalay694) – Haken zeichnet sich (vorhanden).

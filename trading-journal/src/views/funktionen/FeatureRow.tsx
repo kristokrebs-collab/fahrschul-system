@@ -201,7 +201,7 @@ export function FeatureRow({ entry: f, availability, now, onOpen, onIntent, onUp
               className="inline-flex min-h-11 items-center gap-1 text-fg underline decoration-line-2 underline-offset-4 outline-none transition-colors hover:decoration-fg focus-visible:outline-2 pointer-fine:min-h-9"
             >
               {FUNKTIONEN.seePlan(PLAN_TIER_LABEL[availability.plan])}
-              <span aria-hidden="true">→</span>
+              <span aria-hidden="true" className="fx-go">→</span>
             </button>
           )}
         </div>
@@ -237,7 +237,7 @@ export function FeatureRow({ entry: f, availability, now, onOpen, onIntent, onUp
                     data-see={s.id}
                   >
                     {s.name}
-                    <span aria-hidden="true">→</span>
+                    <span aria-hidden="true" className="fx-go">→</span>
                   </button>
                 ))}
               </div>
