@@ -55,6 +55,8 @@ function seed(now: number, opts: { reached?: boolean; pause?: boolean } = {}): S
   trades.push(trade({ id: "u1", date: local(now - 30 * 3_600_000), exitDate: local(now - 29 * 3_600_000), notes: "" }));
   trades.push(trade({ id: "live", status: "open", date: local(now - 60 * MIN), exit: null, notes: "" }));
   if (opts.pause) {
+    // a win before the two losses: on a Thursday the seed's Wednesday losses (l1, r1) sit right before them and the streak read "4 Verluste"
+    trades.push(trade({ id: "pw", date: local(now - 80 * MIN), exitDate: local(now - 70 * MIN) }));
     trades.push(trade({ id: "p1", date: local(now - 40 * MIN), exitDate: local(now - 20 * MIN), exit: 99, size: 2000 }));
     trades.push(trade({ id: "p2", date: local(now - 15 * MIN), exitDate: local(now - 5 * MIN), exit: 99, size: 2000 }));
   }
