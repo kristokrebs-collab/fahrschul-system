@@ -230,6 +230,18 @@ describe("store flows", () => {
     expect(purchaseOpenOf({ ...CONFIG, purchaseOpen: true }, "open", "live")).toMatchObject({ open: true, testMode: false, legalDraft: false });
   });
 
+  it("V15: an order before the server's answer is here (fresh page load of the mail link) asks the server first – then opens, no false „nicht eingerichtet“", async () => {
+    signIn();
+    handler = () => ({ body: status({ config: { ...CONFIG, testMode: true, legalDraft: true } }) });
+    expect(useBilling.getState().config).toBeNull();
+    requestOrder({ plan: "team", interval: "month", seats: 3 });
+    expect(useBilling.getState().order.open).toBe(false);
+    await vi.waitFor(() => expect(useBilling.getState().order.open).toBe(true));
+    expect(useBilling.getState().order.draft).toMatchObject({ plan: "team", interval: "month", seats: 3 });
+    expect(calls.filter((c) => c.url.pathname === "/api/v1/billing/status")).toHaveLength(1);
+    expect(useUi.getState().toasts).toHaveLength(0);
+  });
+
   it("V15 Testmodus: requestOrder opens the order sheet in the sandbox although the legal texts are missing", () => {
     signIn();
     useBilling.setState({ config: { ...CONFIG, purchaseOpen: true, testMode: true, legalDraft: true }, order: { open: false, draft: null, loaded: false, openedAt: 0 } });
