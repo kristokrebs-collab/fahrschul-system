@@ -42,7 +42,7 @@ html {
 /* Runde 15: ein Doppeltipp auf etwas Anklickbares markiert keinen Text; der Fokusring blendet weich ein (Ebene `base`: jede eigene
    Animation eines Elements geht vor). Der Druck selbst: `src/motion/pressFeedback.ts`. */
 @layer base {
-  :where(summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="switch"], [role="radio"], [role="checkbox"]) {
+  :where(summary, [role="button"], [role="option"], .cursor-pointer) {
     -webkit-user-select: none;
     user-select: none;
   }

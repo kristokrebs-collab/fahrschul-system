@@ -215,9 +215,12 @@ const SAMPLES: Sample[] = [
   },
 ];
 
-/** How far the element is pressed in: drawn width over layout width (1 = at rest), and its opacity. */
+/**
+ * How far the element is pressed in: its drawn width over the drawn width it had at rest (`data-rest-w`, noted by `ready`; 1 = at rest),
+ * and its opacity.
+ */
 const state = (el: Locator): Promise<{ sink: number; opacity: number }> =>
-  el.evaluate((n: HTMLElement) => ({ sink: Math.round((n.getBoundingClientRect().width / n.offsetWidth) * 1000) / 1000, opacity: Math.round(Number(getComputedStyle(n).opacity) * 100) / 100 }));
+  el.evaluate((n: HTMLElement) => ({ sink: Math.round((n.getBoundingClientRect().width / Number(n.dataset.restW)) * 1000) / 1000, opacity: Math.round(Number(getComputedStyle(n).opacity) * 100) / 100 }));
 
 /** The press is looked at, the action behind it is not run (a card that opens a page would leave). */
 const holdClicks = (page: Page): Promise<void> => page.evaluate(() => window.addEventListener("click", (e) => (e.stopPropagation(), e.preventDefault()), true));
@@ -230,8 +233,20 @@ async function ready(page: Page, sample: Sample): Promise<Locator> {
   if (sample.open) await sample.open(page);
   const el = sample.target(page);
   await el.scrollIntoViewIfNeeded({ timeout: 20_000 });
-  // at rest (entrance animations over) before anything is pressed
-  await expect.poll(async () => (await state(el)).sink, { timeout: 8000 }).toBe(1);
+  // at rest (entrance animations over) before anything is pressed: the drawn width stands still, then it is the measure
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const w = await el.evaluate((n) => n.getBoundingClientRect().width);
+        const still = w === last;
+        last = w;
+        return still;
+      },
+      { timeout: 8000, intervals: [300] },
+    )
+    .toBe(true);
+  await el.evaluate((n: HTMLElement) => (n.dataset.restW = String(n.getBoundingClientRect().width)));
   await holdClicks(page);
   return el;
 }
@@ -286,20 +301,20 @@ test.describe("Rückmeldung: sechs Beispiele mit echtem Zeiger", () => {
     for (const sample of [SAMPLES[2]!, SAMPLES[1]!]) {
       const el = await ready(page, sample);
       const box = (await el.boundingBox())!;
-      // sample the element for 600 ms around the tap: deepest sink, and every layout shift of the page
+      // sample the element around the tap (until told to stop): deepest sink, and every layout shift of the page
       const watch = el.evaluate(
         (n: HTMLElement) =>
           new Promise<{ min: number; cls: number }>((resolve) => {
+            const rest = Number(n.dataset.restW);
             let min = 1;
             let cls = 0;
             const po = new PerformanceObserver((list) => {
-              for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) cls += e.value;
+              for (const e of list.getEntries() as unknown as { value: number }[]) cls += e.value;
             });
             po.observe({ type: "layout-shift", buffered: false });
-            const end = performance.now() + 600;
             const tick = () => {
-              min = Math.min(min, n.getBoundingClientRect().width / n.offsetWidth);
-              if (performance.now() < end) requestAnimationFrame(tick);
+              min = Math.min(min, n.getBoundingClientRect().width / rest);
+              if (!n.dataset.stop) requestAnimationFrame(tick);
               else {
                 po.disconnect();
                 resolve({ min: Math.round(min * 1000) / 1000, cls: Math.round(cls * 10000) / 10000 });
@@ -309,6 +324,8 @@ test.describe("Rückmeldung: sechs Beispiele mit echtem Zeiger", () => {
           }),
       );
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForTimeout(900);
+      await el.evaluate((n: HTMLElement) => (n.dataset.stop = "1"));
       const seen = await watch;
       console.log(`Tipp ${sample.name} [${info.project.name}]: tiefster Stand ${seen.min}, Layoutverschiebung ${seen.cls}`);
       expect(seen.min, `${sample.name}: der Tipp war zu sehen`).toBeLessThanOrEqual(sample.sink[1]);
