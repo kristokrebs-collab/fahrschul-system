@@ -1,3 +1,4 @@
+import { goLabel } from "@/primitives/Go";
 import { memo } from "react";
 import { LOADING_TEXT, SIGNAL_TITLE, strengthText } from "@/domain/signals";
 import { cn } from "@/lib/cn";
@@ -53,7 +54,7 @@ export const MtfLiveStrip = memo(function MtfLiveStrip({ className }: { classNam
       ) : (
         <span className="text-[12px] text-faint">{text}</span>
       )}
-      <span className="text-[11.5px] font-medium text-mute transition-colors group-hover:text-fg">{MTF_LIVE_STRINGS.link}</span>
+      <span className="text-[11.5px] font-medium text-mute transition-colors group-hover:text-fg">{goLabel(MTF_LIVE_STRINGS.link)}</span>
     </button>
   );
 });

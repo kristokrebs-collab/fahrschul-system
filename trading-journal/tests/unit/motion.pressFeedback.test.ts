@@ -97,7 +97,8 @@ describe("pressTarget", () => {
         '<div role="button" id="rowf"><input id="field" type="text" /><input id="check" type="checkbox" /></div><fieldset disabled><a href="#" id="fa">x</a></fieldset>',
     );
     for (const id of ["d", "ds", "ad", "off", "sl", "th", "field", "fa"]) expect(pressTarget($(id)), id).toBeNull();
-    expect(pressTarget($("check"))).toBe($("rowf"));
+    // a checkbox inside a row answers itself (its own small press), not the row
+    expect(pressTarget($("check"))).toBe($("check"));
   });
 
   it("presses the label of a checkbox, not the label of a text field", () => {

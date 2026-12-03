@@ -20,7 +20,7 @@ import { pressScale } from "@/motion/tokens";
 
 /** What takes a press. Rows and cards that only carry a click handler show the pointer cursor (`cursor-pointer`) or opt in with `data-press`. */
 export const PRESS_SELECTOR =
-  'button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="switch"], [role="checkbox"], [role="radio"], [role="option"], [role="link"], label:has(input[type="checkbox"], input[type="radio"]), [data-press], .cursor-pointer';
+  'button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="switch"], [role="checkbox"], [role="radio"], [role="option"], [role="link"], label:has(input[type="checkbox"], input[type="radio"]), input[type="checkbox"], input[type="radio"], [data-press], .cursor-pointer';
 /** Never pressed: disabled controls and everything opted out. */
 export const PRESS_OFF = ':disabled, [aria-disabled="true"], [data-press="off"], [data-press="off"] *, fieldset:disabled *, [role="slider"], [role="slider"] *';
 /** Typing targets inside a clickable (a field in a row): the press belongs to the field, not to the row. */
@@ -122,8 +122,10 @@ function sink(p: Press): void {
   );
 }
 
-function start(id: number, el: HTMLElement, touch: boolean): void {
+function start(id: number, hit: HTMLElement, touch: boolean): void {
   release(id);
+  // an invisible native checkbox / radio over its drawn box: the box around it answers
+  const el = hit.tagName === "INPUT" && hit.parentElement && getComputedStyle(hit).opacity === "0" ? hit.parentElement : hit;
   const r = el.getBoundingClientRect();
   const cs = getComputedStyle(el);
   const plan = pressPlan({ w: r.width, h: r.height, vw: window.innerWidth, vh: window.innerHeight, inline: cs.display === "inline" || !("offsetWidth" in el), reduced: reducedNow() });

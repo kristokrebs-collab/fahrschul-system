@@ -74,7 +74,8 @@ function collect({ selector, root }: { selector: string; root: string | null }):
     let o = 1;
     for (let n: Element | null = el; n && n.nodeType === 1; n = n.parentElement) {
       const cs = getComputedStyle(n);
-      if (cs.display === "none" || cs.visibility === "hidden" || cs.pointerEvents === "none") return false;
+      // `pointer-events` is inherited: the element's own computed value says whether it takes the pointer
+      if (cs.display === "none" || cs.visibility === "hidden" || (n === el && cs.pointerEvents === "none")) return false;
       o *= Number(cs.opacity);
     }
     return o > 0.05;
@@ -84,6 +85,8 @@ function collect({ selector, root }: { selector: string; root: string | null }):
   for (const el of Array.from(scope.querySelectorAll<HTMLElement>("div, li, tr, td, span, article, section, g, rect, path, circle, th, img, p, h2, h3"))) {
     if (el.closest(selector)) continue;
     if (getComputedStyle(el).cursor !== "pointer") continue;
+    // a wrapper around a real control (an invisible checkbox over its drawn box): the control is judged, not the wrapper
+    if (el.querySelector(selector)) continue;
     const up = el.parentElement;
     if (up && getComputedStyle(up).cursor === "pointer") continue;
     found.add(el);
@@ -99,13 +102,21 @@ function collect({ selector, root }: { selector: string; root: string | null }):
   };
   const rows: Omit<FeedbackRow, "cssPress" | "jsPress" | "focus" | "hover" | "noisy">[] = [];
   let i = 0;
-  for (const el of found) {
-    if (!visible(el)) continue;
+  document.querySelectorAll("[data-fa-hit]").forEach((n) => n.removeAttribute("data-fa-hit"));
+  for (const hit of found) {
+    if (!visible(hit)) continue;
     // a checkbox / radio inside a label is judged through its label
-    if (el.tagName === "INPUT" && el.closest("label")) continue;
+    if (hit.tagName === "INPUT" && hit.closest("label")) continue;
+    // an invisible native checkbox over its drawn box: the press lands on the input, the answer shows on the box around it
+    let el = hit;
+    if (hit.tagName === "INPUT" && getComputedStyle(hit).opacity === "0" && hit.parentElement) {
+      el = hit.parentElement;
+      if (el.hasAttribute("data-fa")) continue;
+      hit.setAttribute("data-fa-hit", "");
+    }
     const r = el.getBoundingClientRect();
     const role = el.getAttribute("role");
-    const marked = el.matches(selector);
+    const marked = hit.matches(selector);
     el.setAttribute("data-fa", String(i));
     rows.push({
       i,
@@ -114,7 +125,7 @@ function collect({ selector, root }: { selector: string; root: string | null }):
       sel: sel(el),
       w: Math.round(r.width),
       h: Math.round(r.height),
-      focusable: el.tabIndex >= 0,
+      focusable: hit === el && el.tabIndex >= 0,
     });
     i++;
   }
@@ -181,7 +192,7 @@ async function settle(): Promise<void> {
 function pressAll(kind: string): void {
   for (const el of Array.from(document.querySelectorAll<HTMLElement>("[data-fa]"))) {
     const r = el.getBoundingClientRect();
-    el.dispatchEvent(
+    (el.querySelector(":scope > [data-fa-hit]") ?? el).dispatchEvent(
       new PointerEvent("pointerdown", { bubbles: false, cancelable: true, composed: false, pointerId: 1000 + Number(el.dataset.fa), pointerType: kind, isPrimary: true, button: 0, buttons: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }),
     );
   }
@@ -194,8 +205,54 @@ function releaseAll(kind: string): void {
   }
 }
 
+/**
+ * In-page: hover feedback that a script plays (a gliding hover plate, Motion `whileHover`, a tooltip of the element's group) – invisible
+ * to a forced `:hover`. One element after the other: the pointer enters, the group (the element's parent and what is in it) is read
+ * once it stands, the pointer leaves. Returns the `data-fa` numbers that answered.
+ */
+async function hoverByScript({ props, only }: { props: string[]; only: number[] }): Promise<number[]> {
+  const sig = (root: Element): string => {
+    let s = "";
+    let n = 0;
+    const one = (el: Element, pseudo?: string) => {
+      const cs = getComputedStyle(el, pseudo);
+      for (const p of props) s += `${(cs as unknown as Record<string, string>)[p]}|`;
+    };
+    one(root);
+    for (const c of Array.from(root.querySelectorAll("*"))) {
+      if (n++ > 60) break;
+      one(c);
+    }
+    return `${s}#${root.querySelectorAll("*").length}`;
+  };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const hit: number[] = [];
+  for (const i of only) {
+    const el = document.querySelector<HTMLElement>(`[data-fa="${i}"]`);
+    if (!el) continue;
+    const group = el.parentElement ?? el;
+    const r = el.getBoundingClientRect();
+    const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerType: "mouse", isPrimary: true, pointerId: 1 };
+    const before = sig(group) + document.querySelectorAll('[role="tooltip"]').length;
+    el.dispatchEvent(new PointerEvent("pointerover", { ...at, bubbles: true }));
+    el.dispatchEvent(new PointerEvent("pointerenter", { ...at, bubbles: false }));
+    el.dispatchEvent(new MouseEvent("mouseover", { ...at, bubbles: true }));
+    el.dispatchEvent(new MouseEvent("mouseenter", { ...at, bubbles: false }));
+    el.dispatchEvent(new PointerEvent("pointermove", { ...at, bubbles: true }));
+    el.dispatchEvent(new MouseEvent("mousemove", { ...at, bubbles: true }));
+    await wait(150);
+    if (sig(group) + document.querySelectorAll('[role="tooltip"]').length !== before) hit.push(i);
+    el.dispatchEvent(new PointerEvent("pointerout", { ...at, bubbles: true }));
+    el.dispatchEvent(new PointerEvent("pointerleave", { ...at, bubbles: false }));
+    el.dispatchEvent(new MouseEvent("mouseout", { ...at, bubbles: true }));
+    el.dispatchEvent(new MouseEvent("mouseleave", { ...at, bubbles: false }));
+    await wait(20);
+  }
+  return hit;
+}
+
 async function force(cdp: CDPSession, nodeIds: number[], classes: string[]): Promise<void> {
-  for (const nodeId of nodeIds) await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: classes });
+  await Promise.all(nodeIds.map((nodeId) => cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: classes })));
 }
 
 export interface AuditOptions {
@@ -217,11 +274,12 @@ export async function auditFeedback(page: Page, opts: AuditOptions = {}): Promis
     await cdp.send("DOM.enable");
     await cdp.send("CSS.enable");
     const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+    // one query, document order – the same order the page reports its tags in
+    const { nodeIds } = await cdp.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector: "[data-fa]" });
+    const order = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>("[data-fa]"), (el) => Number(el.dataset.fa)));
+    if (order.length !== nodeIds.length) throw new Error(`feedbackAudit: ${nodeIds.length} nodes for ${order.length} tags`);
     const ids: number[] = [];
-    for (const row of base) {
-      const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: `[data-fa="${row.i}"]` });
-      ids.push(nodeId);
-    }
+    order.forEach((i, k) => (ids[i] = nodeIds[k]!));
     const read = async (key: string): Promise<boolean[]> => {
       await page.evaluate(settle);
       await page.evaluate(signatures, { props: PROPS, key });
@@ -245,6 +303,12 @@ export async function auditFeedback(page: Page, opts: AuditOptions = {}): Promis
     }
     await force(cdp, ids, []);
     await page.evaluate(settle);
+    if (opts.hover) {
+      const open = base.filter((_, k) => !hover[k]).map((row) => row.i);
+      const scripted = new Set(await page.evaluate(hoverByScript, { props: PROPS, only: open }));
+      hover = base.map((row, k) => !!hover[k] || scripted.has(row.i));
+      await page.evaluate(settle);
+    }
     await page.evaluate(signatures, { props: PROPS, key: "rest" });
 
     await page.evaluate(pressAll, pointer);
@@ -258,7 +322,7 @@ export async function auditFeedback(page: Page, opts: AuditOptions = {}): Promis
     return base.map((row, k) => ({ ...row, cssPress: !!cssPress[k], jsPress: !!jsPress[k], focus: !!focus[k], hover: !!hover[k], noisy: !!noisy[k] }));
   } finally {
     await cdp.detach().catch(() => undefined);
-    await page.evaluate(() => document.querySelectorAll("[data-fa]").forEach((n) => n.removeAttribute("data-fa"))).catch(() => undefined);
+    await page.evaluate(() => document.querySelectorAll("[data-fa], [data-fa-hit]").forEach((n) => (n.removeAttribute("data-fa"), n.removeAttribute("data-fa-hit")))).catch(() => undefined);
   }
 }
 
@@ -266,13 +330,19 @@ export async function auditFeedback(page: Page, opts: AuditOptions = {}): Promis
 export async function mountAll(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const step = Math.max(300, innerHeight * 0.8);
-    for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
-      scrollTo(0, y);
-      await new Promise((r) => setTimeout(r, 120));
+    // twice: what the first pass mounted makes the page longer
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
+        scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 160));
+      }
     }
     scrollTo(0, 0);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 300));
   });
+  // lazy cards have arrived: no skeleton left (or 6 s passed – a card that waits for data keeps its own)
+  await page.waitForFunction(() => document.querySelectorAll('[data-page-role="current"] [aria-busy="true"]').length === 0, undefined, { timeout: 6000 }).catch(() => undefined);
+  await page.waitForTimeout(400);
 }
 
 /** The pages of the app (`/#<hash>`). */

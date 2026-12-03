@@ -1,3 +1,4 @@
+import { goLabel } from "@/primitives/Go";
 import { motion } from "motion/react";
 import { ShareButton } from "@/social/ui/ShareButton";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -304,7 +305,7 @@ export function SetupCard({ stats, index, onEdit, onTrades, hidden = false, layo
                   Bearbeiten
                 </Button>
                 <Button size="sm" disabled={!n} onClick={() => onTrades(setup.id)}>
-                  {TRADES_BUTTON_LABEL}
+                  {goLabel(TRADES_BUTTON_LABEL)}
                 </Button>
                 {/* P12: share the setup as a redacted link (renders nothing without cloud) */}
                 <ShareButton setupId={setup.id} iconOnly />

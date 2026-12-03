@@ -59,26 +59,31 @@ async function openPage(page: Page, hash: string): Promise<void> {
 }
 
 test.describe("Rückmeldung aller Anklickbaren", () => {
-  test("jede Seite: alles Anklickbare antwortet auf Druck und Fokus", async ({ page }, info) => {
-    only(info);
-    test.setTimeout(600_000);
-    await seed(page);
-    const hover = info.project.name === "desktop";
-    const all: Record<string, FeedbackRow[]> = {};
-    const gaps: Gap[] = [];
-    let total = 0;
-    for (const hash of FEEDBACK_PAGES) {
-      await openPage(page, hash);
-      const rows = (await auditFeedback(page, { hover })).filter((r) => !exempt(r));
-      all[hash] = rows;
-      total += rows.length;
-      gaps.push(...gapsOf(hash, rows));
-    }
-    dump(info, "seiten", all);
-    console.log(`Rückmeldung [${info.project.name}]: ${total} Anklickbare auf ${FEEDBACK_PAGES.length} Seiten, Lücken ${gaps.length}`);
-    expect(total, "es wurden Elemente gefunden").toBeGreaterThan(400);
-    expect(report(gaps)).toBe("");
-  });
+  // the 19 pages in four tests (each well under the time limit, and they run side by side)
+  const PARTS = 4;
+  for (let part = 0; part < PARTS; part++) {
+    const pages = FEEDBACK_PAGES.filter((_, k) => k % PARTS === part);
+    test(`Seiten ${part + 1}/${PARTS} (${pages.join(", ")}): alles Anklickbare antwortet auf Druck und Fokus`, async ({ page }, info) => {
+      only(info);
+      test.setTimeout(420_000);
+      await seed(page);
+      const hover = info.project.name === "desktop";
+      const all: Record<string, FeedbackRow[]> = {};
+      const gaps: Gap[] = [];
+      let total = 0;
+      for (const hash of pages) {
+        await openPage(page, hash);
+        const rows = (await auditFeedback(page, { hover })).filter((r) => !exempt(r));
+        all[hash] = rows;
+        total += rows.length;
+        gaps.push(...gapsOf(hash, rows, hover));
+      }
+      dump(info, `seiten-${part + 1}`, all);
+      console.log(`Rückmeldung [${info.project.name}] Seiten ${part + 1}/${PARTS}: ${total} Anklickbare, Lücken ${gaps.length}`);
+      expect(total, "es wurden Elemente gefunden").toBeGreaterThan(60);
+      expect(report(gaps)).toBe("");
+    });
+  }
 
   test("geöffnete Flächen: Menü, Suche, Trade-Editor, Trade-Details, Assistent, Auswahlliste", async ({ page }, info) => {
     only(info);
@@ -92,7 +97,7 @@ test.describe("Rückmeldung aller Anklickbaren", () => {
       const rows = (await auditIn(page, root, hover)).filter((r) => !exempt(r));
       expect(rows.length, `${where}: Elemente gefunden`).toBeGreaterThan(0);
       all[where] = rows;
-      gaps.push(...gapsOf(where, rows));
+      gaps.push(...gapsOf(where, rows, hover));
     };
 
     await openPage(page, "trades");
@@ -118,8 +123,9 @@ test.describe("Rückmeldung aller Anklickbaren", () => {
     await page.keyboard.press("Escape");
     await expect(editor).toBeHidden();
 
-    const row = info.project.name === "mobile" ? page.locator("[data-trade-card]").first() : page.locator("tbody tr").first();
-    await (await row.count() ? row : page.locator('[data-page="trades"] [role="button"]').first()).click();
+    // first trade: a table row from md up, a card button in the list below
+    const row = info.project.name === "mobile" ? page.getByRole("list", { name: "Trades" }).locator("li").first().getByRole("button").first() : page.locator("tbody tr[tabindex='0']").first();
+    await row.click();
     const detail = page.getByRole("dialog", { name: "Trade-Details" });
     await expect(detail).toBeVisible({ timeout: 20_000 });
     await take("Trade-Details", detail);
@@ -162,7 +168,7 @@ test.describe("Rückmeldung aller Anklickbaren", () => {
       const rows = (await auditIn(page, root, hover)).filter((r) => !exempt(r));
       expect(rows.length, `${where}: Elemente gefunden`).toBeGreaterThan(0);
       all[where] = rows;
-      gaps.push(...gapsOf(where, rows));
+      gaps.push(...gapsOf(where, rows, hover));
     };
     await expect(gate.getByRole("dialog", { name: "Konto erstellen" })).toBeVisible();
     await take("Tor: Konto erstellen", gate);
@@ -173,5 +179,142 @@ test.describe("Rückmeldung aller Anklickbaren", () => {
     dump(info, "tor", all);
     console.log(`Rückmeldung Tor [${info.project.name}]: ${Object.entries(all).map(([k, v]) => `${k} ${v.length}`).join(", ")}, Lücken ${gaps.length}`);
     expect(report(gaps)).toBe("");
+  });
+});
+
+/* ------------------------------------------------------------------ sechs Beispiele mit echtem Zeiger */
+
+interface Sample {
+  name: string;
+  hash: string;
+  open?: (page: Page) => Promise<void>;
+  target: (page: Page) => Locator;
+  /** the deepest sink the family allows for this element (its tier) and the shallowest that still counts */
+  sink: [number, number];
+}
+
+const cur = (page: Page, hash: string) => page.locator(`[data-page="${hash}"][data-page-role="current"]`);
+const MENU = '[data-layer="Navigation (Vollbild)"]';
+
+const SAMPLES: Sample[] = [
+  { name: "Primärknopf", hash: "wachstum", target: (p) => cur(p, "wachstum").getByTestId("challenge-draw"), sink: [0.955, 0.985] },
+  { name: "Chip", hash: "risiko", target: (p) => cur(p, "risiko").getByTestId("risk-chip-2"), sink: [0.93, 0.975] },
+  { name: "Karte mit Klick", hash: "funktionen", target: (p) => cur(p, "funktionen").getByTestId("funktionen-tile").first(), sink: [0.98, 0.99] },
+  { name: "Segmented", hash: "setups", target: (p) => cur(p, "setups").getByRole("radio", { name: "Scalp" }).first(), sink: [0.93, 0.975] },
+  { name: "Schalter", hash: "settings", target: (p) => cur(p, "settings").getByRole("switch").first(), sink: [0.93, 0.975] },
+  {
+    name: "Menüeintrag",
+    hash: "trades",
+    open: async (p) => {
+      await p.getByRole("button", { name: /Navigation öffnen|Menü/ }).first().click();
+      await expect(p.locator(MENU)).toBeVisible();
+      await p.waitForTimeout(1500); // the menu's entrance has run
+    },
+    target: (p) => p.locator(MENU).locator("a[href], button").filter({ hasText: "Risiko" }).first(),
+    sink: [0.955, 0.99],
+  },
+];
+
+/** How far the element is pressed in: drawn width over layout width (1 = at rest), and its opacity. */
+const state = (el: Locator): Promise<{ sink: number; opacity: number }> =>
+  el.evaluate((n: HTMLElement) => ({ sink: Math.round((n.getBoundingClientRect().width / n.offsetWidth) * 1000) / 1000, opacity: Math.round(Number(getComputedStyle(n).opacity) * 100) / 100 }));
+
+/** The press is looked at, the action behind it is not run (a card that opens a page would leave). */
+const holdClicks = (page: Page): Promise<void> => page.evaluate(() => window.addEventListener("click", (e) => (e.stopPropagation(), e.preventDefault()), true));
+
+async function ready(page: Page, sample: Sample): Promise<Locator> {
+  await seed(page);
+  await page.goto(`/#${sample.hash}`);
+  await expect(cur(page, sample.hash).locator("h1").first()).toBeAttached({ timeout: 40_000 });
+  await page.waitForTimeout(1500);
+  if (sample.open) await sample.open(page);
+  const el = sample.target(page);
+  await el.scrollIntoViewIfNeeded({ timeout: 20_000 });
+  // at rest (entrance animations over) before anything is pressed
+  await expect.poll(async () => (await state(el)).sink, { timeout: 8000 }).toBe(1);
+  await holdClicks(page);
+  return el;
+}
+
+test.describe("Rückmeldung: sechs Beispiele mit echtem Zeiger", () => {
+  for (const sample of SAMPLES) {
+    test(`${sample.name}: sinkt beim Drücken ein und federt zurück; Tabulator zeigt den Fokusring`, async ({ page }, info) => {
+      only(info);
+      test.setTimeout(120_000);
+      const el = await ready(page, sample);
+      const box = (await el.boundingBox())!;
+      const rest = await state(el);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      // held: the sink of the element's tier (the finished state, not a frame on the way)
+      await expect.poll(async () => (await state(el)).sink, { timeout: 4000, message: `${sample.name}: gedrückt` }).toBeLessThanOrEqual(sample.sink[1]);
+      await page.waitForTimeout(250);
+      const held = await state(el);
+      expect(held.sink, `${sample.name}: nicht tiefer als die Familie erlaubt`).toBeGreaterThanOrEqual(sample.sink[0]);
+      await page.mouse.up();
+      await expect.poll(async () => (await state(el)).sink, { timeout: 4000, message: `${sample.name}: zurück in Ruhe` }).toBe(1);
+      expect((await state(el)).opacity).toBe(rest.opacity);
+
+      // keyboard: the ring (outline or ring shadow) appears and stands
+      const ring = () => el.evaluate((n) => { const c = getComputedStyle(n); return `${c.outlineStyle}|${c.outlineWidth}|${c.outlineColor}|${c.boxShadow}`; });
+      const before = await ring();
+      await page.keyboard.press("Tab");
+      await el.focus();
+      expect(await el.evaluate((n) => n.matches(":focus-visible"))).toBe(true);
+      await expect.poll(ring, { timeout: 3000, message: `${sample.name}: Fokusring` }).not.toBe(before);
+    });
+
+    test(`${sample.name}: „Bewegung reduzieren“ – nichts bewegt sich, die Deckkraft wechselt`, async ({ page }, info) => {
+      only(info);
+      test.setTimeout(120_000);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const el = await ready(page, sample);
+      const box = (await el.boundingBox())!;
+      const rest = await state(el);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await expect.poll(async () => (await state(el)).opacity, { timeout: 4000, message: `${sample.name}: gedrückt = blasser` }).toBeLessThan(rest.opacity - 0.2);
+      expect((await state(el)).sink, "keine Bewegung").toBe(1);
+      await page.mouse.up();
+      await expect.poll(async () => (await state(el)).opacity, { timeout: 4000 }).toBe(rest.opacity);
+    });
+  }
+
+  test("Finger: ein kurzer Tipp zeigt den ganzen Druck (Karte und Chip), nichts verschiebt das Layout", async ({ page }, info) => {
+    test.skip(!info.project.use.hasTouch || !PROJECTS.includes(info.project.name), "Finger: Galaxy Tab und Telefon");
+    test.setTimeout(120_000);
+    for (const sample of [SAMPLES[2]!, SAMPLES[1]!]) {
+      const el = await ready(page, sample);
+      const box = (await el.boundingBox())!;
+      // sample the element for 600 ms around the tap: deepest sink, and every layout shift of the page
+      const watch = el.evaluate(
+        (n: HTMLElement) =>
+          new Promise<{ min: number; cls: number }>((resolve) => {
+            let min = 1;
+            let cls = 0;
+            const po = new PerformanceObserver((list) => {
+              for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) cls += e.value;
+            });
+            po.observe({ type: "layout-shift", buffered: false });
+            const end = performance.now() + 600;
+            const tick = () => {
+              min = Math.min(min, n.getBoundingClientRect().width / n.offsetWidth);
+              if (performance.now() < end) requestAnimationFrame(tick);
+              else {
+                po.disconnect();
+                resolve({ min: Math.round(min * 1000) / 1000, cls: Math.round(cls * 10000) / 10000 });
+              }
+            };
+            requestAnimationFrame(tick);
+          }),
+      );
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      const seen = await watch;
+      console.log(`Tipp ${sample.name} [${info.project.name}]: tiefster Stand ${seen.min}, Layoutverschiebung ${seen.cls}`);
+      expect(seen.min, `${sample.name}: der Tipp war zu sehen`).toBeLessThanOrEqual(sample.sink[1]);
+      expect(seen.min).toBeGreaterThanOrEqual(sample.sink[0]);
+      expect(seen.cls, "kein Layoutsprung").toBeLessThanOrEqual(0.02);
+      await expect.poll(async () => (await state(el)).sink, { timeout: 4000 }).toBe(1);
+    }
   });
 });

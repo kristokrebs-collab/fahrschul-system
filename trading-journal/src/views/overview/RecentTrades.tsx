@@ -1,3 +1,4 @@
+import { goLabel } from "@/primitives/Go";
 import { AnimatePresence, motion, PresenceContext, useIsPresent, type Variants } from "motion/react";
 import { useContext, useMemo, useRef, useState, type Ref } from "react";
 import { RESULT_LABELS, RESULT_TONES } from "@/domain/defaults";
@@ -218,7 +219,7 @@ export function RecentTrades() {
       action={
         rows.length ? (
           <button type="button" onClick={() => navigate("trades")} className="touch-hit label !text-fg hover:!text-signal">
-            {RECENT_ALL}
+            {goLabel(RECENT_ALL)}
           </button>
         ) : undefined
       }

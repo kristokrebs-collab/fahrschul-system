@@ -57,6 +57,20 @@ html[data-glass="on"] [data-variant="primary"]:active > .btn-fx::before {
   }
 }
 
+/* Pfeil am Ende eines Knopfs, Links oder einer Karte (`goLabel`, Runde 15): rückt beim Überfahren ein Stück vor, beim Drücken etwas weiter */
+.fx-go {
+  display: inline-block;
+  transition: translate 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+:is(button, a, [role="button"]):active .fx-go {
+  translate: 4px;
+}
+@media (hover: hover) {
+  :is(button, a, [role="button"]):hover:not(:active) .fx-go {
+    translate: 3px;
+  }
+}
+
 /* Platz für das längere von zwei Wörtern: <span class="fx-reserve" data-reserve="Kopieren">…</span> (kein Text im DOM) */
 .fx-reserve {
   display: inline-grid;

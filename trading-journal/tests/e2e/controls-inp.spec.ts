@@ -23,6 +23,11 @@ const PROBES: Probe[] = [
   { name: "Button (Sekundär, groß)", hash: "studio", target: (p) => p.locator('[data-page="studio"][data-page-role="current"]').getByRole("button", { name: "Neue Strategie" }) },
   { name: "Chip (gewählt wechseln)", hash: "risiko", target: (p) => p.locator('[data-page="risiko"][data-page-role="current"]').getByTestId("risk-chip-2") },
   { name: "Kopieren-Knopf", hash: "labor", target: (p) => p.getByTestId("playbook-copy") },
+  // Runde 15 (Druck-Rückmeldung für alles Anklickbare, `src/motion/pressFeedback.ts`): Elemente ohne eigenes Primitive
+  { name: "Zeile zum Aufklappen (Preise, Fragen)", hash: "preise", target: (p) => p.locator('[data-page="preise"][data-page-role="current"]').getByRole("button", { name: "Kann ich jederzeit kündigen?" }) },
+  { name: "Segmented (Grundlagen-Filter)", hash: "setups", target: (p) => p.locator('[data-page="setups"][data-page-role="current"]').getByRole("radio", { name: "Scalp" }).first(), settle: async (p) => { await p.locator('[data-page="setups"][data-page-role="current"]').getByRole("radio", { name: "Gesamt" }).first().click(); } },
+  { name: "Schalter", hash: "settings", target: (p) => p.locator('[data-page="settings"][data-page-role="current"]').getByRole("switch").first() },
+  { name: "Stern (Funktionen merken)", hash: "funktionen", target: (p) => p.locator('[data-page="funktionen"][data-page-role="current"]').getByTestId("feature-star").first() },
   { name: "Auswahlliste (Feld antippen)", hash: "settings", target: (p) => p.locator('[data-page="settings"][data-page-role="current"] button[aria-haspopup="listbox"]').first(), settle: async (p) => { await p.keyboard.press("Escape"); } },
 ];
 
