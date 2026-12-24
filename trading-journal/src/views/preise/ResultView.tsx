@@ -13,7 +13,7 @@ import { ThinkingOrb } from "@/motion/ThinkingOrb";
 import { FullscreenWipe, WipeItem } from "@/motion/pulse/FullscreenWipe";
 import { Button } from "@/primitives/Button";
 import { formatDay } from "@/billing/format";
-import { highlightsFor, PLAN_CATALOG } from "@/billing/plans";
+import { highlightsFor, offerOf, PLAN_CATALOG } from "@/billing/plans";
 import { summarize } from "@/billing/purchase/order";
 import { PlanCardArt } from "@/billing/purchase/PlanCardArt";
 import { pollDelay, pollTimedOut, resultStateOf, RESULT_TEXT, type ResultState } from "@/billing/purchase/result";
@@ -150,7 +150,7 @@ export function ResultView() {
               seats={card.draft.seats}
               totalCents={cardCents}
               currency={card.currency}
-              highlights={highlightsFor(card.draft.plan, { coachAi: config?.coachAi === true })}
+              highlights={highlightsFor(card.draft.plan, offerOf(config))}
               tone={state === "confirmed" ? "confirmed" : state === "pending" && !timedOut ? "working" : "idle"}
             />
           </WipeItem>

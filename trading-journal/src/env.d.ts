@@ -38,3 +38,9 @@ interface ImportMeta {
 
 /** Showroom switch (Paket S): a Vite `define` (`vite.config.ts`), `false` in every build but the showroom build – see `src/showroom/flag.ts`. */
 declare const __TJ_SHOWROOM__: boolean;
+
+/** Product pictures of the entry gate (`src/app/gate/img`), bundled as hashed files. */
+declare module "*.webp" {
+  const src: string;
+  export default src;
+}

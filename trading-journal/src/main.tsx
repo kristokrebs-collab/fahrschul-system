@@ -4,7 +4,7 @@ import "./styles/base.css";
 import "./styles/themes.css";
 import App from "./App";
 import { installE2eHooks } from "@/app/e2eHooks";
-import { bootMarket } from "@/app/marketBoot";
+import { bootMarketWithApp } from "@/app/marketBoot";
 import { preloadPage } from "@/app/pages";
 import { installThemeTransition } from "@/app/themeTransition";
 import { MotionRoot } from "@/motion/MotionRoot";
@@ -36,7 +36,7 @@ function boot(): void {
   // setup ids for `#trades?setup=…`, the market provider needs `settings.market.symbol`.
   void bootJournal();
   installRouter();
-  bootMarket();
+  bootMarketWithApp();
   // Runde 15: everything clickable answers a press (one passive listener, `src/motion/pressFeedback.ts`)
   installPressFeedback();
   // opened on one of the tabs that are chunks of their own (a reload on #trades …): fetch it in parallel with the first render

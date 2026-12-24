@@ -101,12 +101,23 @@ export function envBool(name: ServerEnvName, fallback: boolean): boolean {
   return fallback;
 }
 
+interface NetlifyDeployGlobal {
+  Netlify?: { context?: { deploy?: { context?: string; id?: string } } | null };
+}
+
+/** The deploy this function belongs to (`production`, `deploy-preview`, `branch-deploy`, `dev`); `null` outside Netlify. */
+export function deployInfo(): { context: string | null; id: string | null } {
+  const d = (globalThis as NetlifyDeployGlobal).Netlify?.context?.deploy;
+  const fromEnv = (globalThis as NetlifyEnvGlobal).Netlify?.env?.get("CONTEXT") ?? process.env.CONTEXT;
+  return { context: d?.context ?? fromEnv ?? null, id: d?.id ?? process.env.DEPLOY_ID ?? null };
+}
+
 /**
- * True on the PRODUCTION deploy of Netlify (`CONTEXT=production`; deploy previews, branch deploys, `netlify dev` and the tests are
- * not). Read directly, not through `env()`: Netlify sets it itself, it is not an operator variable. Gates that must fail CLOSED
- * in production (no Stripe configured, no pepper) look here; everywhere else the open "development" behaviour stays.
+ * True on the PRODUCTION deploy of Netlify (deploy previews, branch deploys, `netlify dev` and the tests are not). Gates that must fail
+ * CLOSED in production (no Stripe configured, no pepper) look here; everywhere else the open "development" behaviour stays.
+ * `CONTEXT` is a BUILD variable: at runtime a function only gets `URL`, `SITE_NAME` and `SITE_ID` (Netlify docs, checked 24.12.2026), so
+ * the answer comes from the request context (`Netlify.context.deploy.context`) – with `CONTEXT` alone every one of those gates stayed open.
  */
 export function isProduction(): boolean {
-  const v = (globalThis as NetlifyEnvGlobal).Netlify?.env?.get("CONTEXT") ?? process.env.CONTEXT;
-  return v === "production";
+  return deployInfo().context === "production";
 }

@@ -787,6 +787,38 @@ button.aw-ficon:focus-visible {
   margin: 0;
   max-width: 62ch;
 }
+/* erster Besuch: unter dem Fenster geht es weiter (Showcase) – es steht trotzdem dort, wo es allein stünde (Mitte des ersten Bildschirms) */
+.aw-overlay[data-gate]:has(.gs) > .aw-frame {
+  margin-block: 0;
+}
+@media (min-width: 768px) {
+  .aw-overlay[data-gate]:has(.gs) > .aw-frame {
+    margin-block: clamp(0px, calc(50dvh - 380px), 140px);
+  }
+}
+.aw-gate-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 8px;
+  font-size: 13px;
+}
+.aw-gate-more button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 10px;
+  color: var(--color-fg);
+}
+.aw-gate-more button svg {
+  width: 13px;
+  height: 13px;
+  transition: transform 0.2s ease;
+}
+.aw-gate-more button:hover svg {
+  transform: translateY(3px);
+}
 /* `#preise` ohne Anmeldung (nur lesen): schmale Leiste mit Anmelden / Konto erstellen, unten dieselben Links wie unter dem Fenster */
 .aw-pricing-bar {
   position: sticky;

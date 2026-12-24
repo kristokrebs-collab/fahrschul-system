@@ -68,6 +68,7 @@ import { audit, purposeKeys } from "./audit";
 import type { AuthUser } from "./auth";
 import { envOptional, type ServerEnvName } from "./env";
 import { HttpError } from "./http";
+import { missingServices } from "./services";
 import { paymentsConfigured, planOf } from "./plan";
 import { assertPurchaseOpen, checkConsents, contractMailReady, linkConsentSession, purchaseGate, returnUrls, serverConsentHash, storeConsents } from "./purchase";
 import { supabaseAdmin } from "./supabase";
@@ -633,6 +634,8 @@ export async function billingConfig(): Promise<BillingConfig> {
     available: enabled ? availablePlans() : [],
     // only sold where it works: the pricing page hides "KI-Coach" without a key (Review F06)
     coachAi: !!envOptional("ANTHROPIC_API_KEY"),
+    // … and the same for everything else that needs a service of its own (24.12.2026: the exchange sync was sold without its key)
+    missingServices: missingServices(),
   };
 }
 

@@ -22,7 +22,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { Config } from "@netlify/functions";
 import { ipRateId } from "./_lib/audit";
-import { envOptional, type ServerEnvName } from "./_lib/env";
+import { deployInfo, envOptional, type ServerEnvName } from "./_lib/env";
 import { evaluateEnv, ENV_SPEC } from "./_lib/envSpec";
 import { clientIp, handler, HttpError, json, requireMethod } from "./_lib/http";
 import { runProbes } from "./_lib/opsProbes";
@@ -83,7 +83,7 @@ export default handler(async (req, ctx) => {
       report.verdict === "bereit"
         ? "Die Kern-Variablen sind gesetzt. Optionale Bereiche, die „nicht eingerichtet“ sind, laufen bewusst nicht."
         : "Es fehlen Angaben. „Nicht eingerichtet“ heißt: der Bereich läuft nicht – nicht: er ist frei.",
-    release: { deployId: process.env.DEPLOY_ID ?? null, context: process.env.CONTEXT ?? null, node: process.version, region: process.env.AWS_REGION ?? process.env.NETLIFY_REGION ?? null },
+    release: { deployId: deployInfo().id, context: deployInfo().context, node: process.version, region: process.env.AWS_REGION ?? process.env.NETLIFY_REGION ?? null },
     groups: report.groups,
     functions: report.functions,
     switches: report.switches,

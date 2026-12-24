@@ -42,6 +42,11 @@ export interface BillingConfig {
    */
   coachAi?: boolean;
   /**
+   * Services this deployment can NOT deliver right now. Whatever needs one of them is not sold (highlights, comparison, tariff details,
+   * upgrade sheet). Absent (config not loaded yet, older server) = nothing known to be missing – nothing can be ordered in that state either.
+   */
+  missingServices?: Service[];
+  /**
    * The purchase flow may start (B4): Stripe is set up AND the operator's legal texts are complete (`legalReady`). The SERVER
    * decides (`netlify/functions/_lib/purchase.ts`); absent (older server) counts as locked – never an invented "open".
    */
@@ -65,6 +70,13 @@ export interface BillingConfig {
 }
 
 export type PurchaseBlock = "stripe" | "legal";
+
+/**
+ * Services a sold feature depends on besides the AI key: `exchange` = keys can be stored encrypted (`EXCHANGE_ENC_KEY_V1`), `background` = the
+ * schedule really runs (Netlify runs scheduled functions on the production deploy only), `mail` = Resend, `phone` = Twilio, `sec` = SEC contact.
+ */
+export const SERVICES = ["exchange", "background", "mail", "phone", "sec"] as const;
+export type Service = (typeof SERVICES)[number];
 
 export interface SubscriptionSummary {
   id: string;

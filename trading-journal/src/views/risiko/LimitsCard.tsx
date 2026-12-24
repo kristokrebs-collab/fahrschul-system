@@ -137,7 +137,8 @@ export function LimitsCard({ report, now, warnings: all }: { report: LimitReport
             <span className={cn("text-center text-[11px] leading-snug", STATE_TEXT[day.state])}>{day.detail}</span>
           </div>
         )}
-        <ul className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3" aria-label={S.title}>
+        {/* a ring needs 7rem (92 px + padding): as many columns as really fit, at most three – 1024 px overlapped them with a fixed three */}
+        <ul className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(max(7rem, 28%), 1fr))" }} aria-label={S.title}>
           {rings.map((r, i) => (
             <LimitRing key={r.key} r={r} warnAt={report.limits.warnAt} index={i} />
           ))}

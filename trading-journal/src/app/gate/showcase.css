@@ -1,0 +1,214 @@
+/* Die Verkaufsseite unter dem Tor (erster Besuch). Dieselben Farben und Schriften wie die App; die schräge Kante mit der roten Linie ist die
+   der Navigation und des Anmeldefensters. Lädt mit dem Tor (Lazy-Chunk), nicht mit der App. */
+.gs {
+  flex: none;
+  width: min(1240px, 100%);
+  display: grid;
+  gap: clamp(72px, 11vw, 136px);
+  padding-block: clamp(56px, 9vw, 104px) clamp(40px, 6vw, 72px);
+  scroll-margin-top: 0;
+}
+.gs-section {
+  min-width: 0;
+}
+.gs-head {
+  display: grid;
+  gap: 14px;
+  margin-bottom: clamp(28px, 4vw, 44px);
+}
+.gs-h2 {
+  margin: 0;
+  max-width: 18ch;
+  font-size: clamp(30px, 4.6vw, 54px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--color-fg);
+}
+.gs-lead {
+  margin: 0;
+  max-width: 58ch;
+  font-size: clamp(15px, 1.3vw, 17px);
+  line-height: 1.6;
+  color: var(--color-mute);
+}
+.gs-h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-fg);
+}
+.gs-p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--color-mute);
+}
+.gs-tag {
+  font-size: 12.5px;
+  color: var(--color-mute);
+}
+
+/* breit: Liste links, Bühne rechts */
+.gs-tour {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: 28px;
+  align-items: center;
+}
+.gs-tabs {
+  display: grid;
+  gap: 4px;
+}
+.gs-tab {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  padding: 16px 18px 16px 22px;
+  border-radius: 14px;
+  text-align: left;
+  opacity: 0.72;
+  transition: opacity 0.2s ease;
+}
+.gs-tab:hover,
+.gs-tab[aria-selected="true"] {
+  opacity: 1;
+}
+.gs-tab > :not(.gs-mark) {
+  position: relative;
+}
+.gs-mark {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-signal) 12%, transparent), transparent 46%), var(--color-ink-800);
+}
+.gs-mark::before {
+  content: "";
+  position: absolute;
+  inset: 16px auto 16px 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--color-signal);
+}
+.gs-stage {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1600 / 992;
+  border: 1px solid var(--color-line-2, var(--color-line));
+  border-radius: 20px;
+  background: #000;
+  box-shadow: 0 40px 90px -40px #000;
+}
+.gs-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+}
+.gs-pane {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.gs-pane-in {
+  position: absolute;
+  inset: 0;
+}
+.gs-edge {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  width: 2px;
+  background: var(--color-signal);
+  box-shadow: 0 0 14px var(--color-signal);
+}
+
+/* schmal: jeder Schritt mit seinem Bild */
+.gs-steps {
+  display: grid;
+  gap: 44px;
+}
+.gs-step {
+  display: grid;
+  gap: 8px;
+}
+.gs-step .gs-tag {
+  order: 3;
+}
+.gs-step .gs-stage {
+  order: 4;
+  margin-top: 8px;
+  border-radius: 14px;
+}
+/* the two dense pictures: cropped to their left part, so the text in them is readable on a phone */
+.gs-step .gs-stage[data-shot="trades"],
+.gs-step .gs-stage[data-shot="coach"] {
+  aspect-ratio: 5 / 4;
+}
+.gs-source {
+  margin: 16px 0 0;
+  font-size: 12.5px;
+  color: var(--color-mute);
+}
+
+.gs-notes {
+  display: grid;
+  gap: 24px;
+}
+.gs-notes li {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-line);
+}
+.gs-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding-block: 16px;
+  border-top: 1px solid var(--color-line);
+}
+.gs-rows li:last-child {
+  border-bottom: 1px solid var(--color-line);
+}
+.gs-rows .gs-p {
+  grid-column: 1 / -1;
+}
+.gs-money {
+  font: 800 30px / 1 "Doto", var(--font-mono);
+  color: var(--color-fg);
+}
+.gs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+@media (min-width: 768px) {
+  .gs-notes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px;
+  }
+  .gs-price {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    gap: 0 28px;
+  }
+  .gs-price .gs-actions {
+    grid-column: 2;
+  }
+  .gs-rows li {
+    grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 1.7fr);
+    gap: 20px;
+  }
+  .gs-rows .gs-p {
+    grid-column: auto;
+  }
+}

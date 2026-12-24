@@ -227,4 +227,50 @@ test.describe("Konto-Pflicht: das Tor vor der App", () => {
     expect(reached, "the keyboard reaches the links under the card").toBe(true);
     await expectNoHorizontalScroll(page);
   });
+
+  test("Verkaufsseite unter dem Fenster (erster Besuch): Bilder, Reiter, Preise, „Kostenlos starten“ – ohne eine Anfrage an eine Börse; wer schon da war, sieht nur die Anmeldung", async ({ page }, info) => {
+    const { errors } = await setup(page);
+    const outside: string[] = [];
+    page.on("request", (r) => {
+      if (/binance|bybit|okx|coinbase/i.test(r.url())) outside.push(r.url());
+    });
+    await openGated(page, cloudUrl("overview"));
+    const gate = entryGate(page);
+    const show = gate.getByTestId("gate-showcase");
+    await expect(gate.getByRole("dialog", { name: "Konto erstellen" })).toBeInViewport();
+    await gate.getByTestId("gate-tour").click();
+    await expect(show.getByRole("heading", { level: 2, name: "Sieh, welche Fehler dich Geld kosten." })).toBeInViewport();
+    if (info.project.name === "mobile") {
+      await expect(show.locator(".gs-step")).toHaveCount(4);
+    } else {
+      // the tabs: pointer and arrow keys, the stage follows
+      await show.getByTestId("showcase-tab-coach").click();
+      const stage = show.getByTestId("showcase-stage");
+      await expect(stage).toHaveAttribute("data-shot", "coach");
+      await page.keyboard.press("ArrowDown");
+      await expect(stage).toHaveAttribute("data-shot", "risiko");
+      await expect(show.getByTestId("showcase-tab-risiko")).toBeFocused();
+    }
+    for (const img of await show.locator("img").all()) {
+      await img.scrollIntoViewIfNeeded();
+      await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    }
+    // the whole price is named beside the monthly one, the numbers are the server's
+    const price = show.getByRole("region", { name: "Preise" });
+    await price.scrollIntoViewIfNeeded();
+    await expect(price).toContainText("pro Monat, 120 € im Jahr, inkl. USt.");
+    const axe = await new AxeBuilder({ page }).include('[data-testid="gate-showcase"]').withTags(TAGS).analyze();
+    expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
+    await expectNoHorizontalScroll(page);
+    await price.getByTestId("showcase-start").click();
+    await expect(gate.getByLabel("Name")).toBeFocused();
+    await expect(gate.getByRole("dialog", { name: "Konto erstellen" })).toBeInViewport();
+    expect(outside).toEqual([]);
+    expect(errors).toEqual([]);
+
+    await page.evaluate(() => localStorage.setItem("tj2-cloud-known", "1"));
+    await page.reload();
+    await expect(gate.getByRole("dialog", { name: "Willkommen zurück" }).or(gate.getByRole("dialog", { name: "Anmelden" }))).toBeVisible({ timeout: 20_000 });
+    await expect(gate.getByTestId("gate-showcase")).toHaveCount(0);
+  });
 });

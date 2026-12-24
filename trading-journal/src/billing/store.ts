@@ -31,7 +31,7 @@ import type {
   TeamSeats,
 } from "./contract";
 import { publishableKeyMode, type KeyMode } from "./keyMode";
-import { DEFAULT_REFERRAL_TRIAL_DAYS, DEFAULT_TRIAL_DAYS, type PaidPlanId } from "./plans";
+import { DEFAULT_REFERRAL_TRIAL_DAYS, DEFAULT_TRIAL_DAYS, offerOf, type Offer, type PaidPlanId } from "./plans";
 import { announcePlanChange } from "./planChange";
 import { formatOrderParam, normalizeDraft, type OrderDraft } from "./purchase/order";
 import { BILLING } from "./strings";
@@ -163,10 +163,9 @@ export function currentMode(): BillingMode {
   return modeOf(billingActive(), s.config, s.cached);
 }
 
-/** What this deployment can deliver (the AI coach only with a server key – `BillingConfig.coachAi`, Review F06). */
-export function useOffer(): { coachAi: boolean } {
-  const coachAi = useBilling((s) => s.config?.coachAi === true);
-  return { coachAi };
+/** What this deployment can deliver (AI key, exchange, schedule, mail, phone, SEC – `offerOf`, Review F06). */
+export function useOffer(): Offer {
+  return offerOf(useBilling((s) => s.config));
 }
 
 export function useBillingMode(): BillingMode {

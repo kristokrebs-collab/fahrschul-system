@@ -140,6 +140,22 @@ function shareAppName(): Plugin {
   };
 }
 
+/**
+ * Link preview: Open Graph wants absolute addresses. Netlify sets `URL` (the site's main address) while building; without it (local, tests)
+ * the page simply has no picture. Never in the share edition.
+ */
+function linkPreview(site: string | undefined): Plugin {
+  return {
+    name: "tj-link-preview",
+    apply: "build",
+    transformIndexHtml: (html) => {
+      if (!site || !/^https:\/\/[a-z0-9.-]+$/i.test(site)) return html;
+      const tags = `<link rel="canonical" href="${site}/" />\n    <meta property="og:url" content="${site}/" />\n    <meta property="og:image" content="${site}/icons/og.png" />\n    `;
+      return html.replace('<meta property="og:type"', `${tags}<meta property="og:type"`);
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const share = mode === "share";
   // Showroom (Paket S): `VITE_SHOWROOM=1` (npm run build:showroom, Netlify deploy-preview only). Never in the share edition; a compile-time
@@ -147,7 +163,7 @@ export default defineConfig(({ mode }) => {
   const showroom = !share && process.env.VITE_SHOWROOM === "1";
   return {
     base: share ? SHARE_BASE : "/",
-    plugins: [offlineTolerantLazy(), react(), tailwindcss(), secretGuard(), fontPreload(), ocrAssets(share), ...(share ? [privacyGuard(), shareAppName()] : [keepLegacyDashboard()])],
+    plugins: [offlineTolerantLazy(), react(), tailwindcss(), secretGuard(), fontPreload(), ocrAssets(share), ...(share ? [privacyGuard(), shareAppName()] : [keepLegacyDashboard(), linkPreview(process.env.URL)])],
     define: {
       __TJ_EDITION__: JSON.stringify(share ? "share" : "personal"),
       __TJ_TARGET__: JSON.stringify("web"),

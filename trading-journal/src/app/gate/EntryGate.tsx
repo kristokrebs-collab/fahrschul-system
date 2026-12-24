@@ -6,6 +6,7 @@
  * - `gate`: the login / registration window of Paket V (`AuthSheet` → `AuthWindow`, the band animation unchanged) as a full page – always
  *   open, no close; first visit on „Konto erstellen“, a browser that had a session on „Anmelden“. Under the card the public pages:
  *   Impressum, Datenschutz, AGB, Widerruf, Hinweise, „Verträge hier kündigen“ (§ 312k BGB), „Vertrag widerrufen“ (§ 356a BGB), Preise.
+ *   A first visit also gets the sales page below the card (`Showcase.tsx`): what the journal does, what it does not, the prices.
  * - `pricing`: `#preise` read only (the pricing page itself, a small bar with „Anmelden“ / „Konto erstellen“, the same links below). Every
  *   buy button routes through `requestOrder`, which notes the choice and opens the registration – the order comes back after the login.
  *
@@ -29,9 +30,11 @@ import { LegalLinks } from "@/legal/LegalLinks";
 import { MorphDialogProvider } from "@/motion/MorphDialog";
 import { Button } from "@/primitives/Button";
 import { ToastIsland } from "@/primitives/Toast";
+import { useReducedFx } from "@/motion/useReducedFx";
 import { useJournal } from "@/store/journalStore";
 import { navigate } from "@/store/router";
 import { useUi } from "@/store/uiStore";
+import { Showcase } from "./Showcase";
 import { GATE } from "./strings";
 
 const Preise = lazyView("preise");
@@ -59,12 +62,12 @@ function PublicHosts() {
 }
 
 /** A link of the gate's foot that moves inside the app (a real `#…` link: open in a new tab works). */
-function PageLink({ page, children }: { page: "preise"; children: ReactNode }) {
+function PageLink({ page, children, testId = `gate-link-${page}` }: { page: "preise"; children: ReactNode; testId?: string }) {
   return (
     <a
       href={`#${page}`}
       className="inline-flex min-h-tap items-center px-2.5 underline-offset-2 hover:text-fg hover:underline"
-      data-testid={`gate-link-${page}`}
+      data-testid={testId}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
         e.preventDefault();
@@ -95,6 +98,22 @@ function GateFoot({ pricing = false }: { pricing?: boolean }) {
   );
 }
 
+/** Under the card on a first visit: down to the sales page, or straight to the prices. */
+function TourLinks() {
+  const reduced = useReducedFx();
+  return (
+    <nav aria-label={GATE.moreLabel} className="aw-gate-foot aw-gate-more">
+      <button type="button" data-testid="gate-tour" onClick={() => document.getElementById("was-es-kann")?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" })}>
+        {GATE.tourLink}
+        <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M8 3v10M4 9l4 4 4-4" />
+        </svg>
+      </button>
+      <PageLink page="preise" testId="gate-more-preise">{GATE.pricingLink}</PageLink>
+    </nav>
+  );
+}
+
 /** The gate page: the window, the heading above it, the public links below it. */
 function GatePage() {
   const sheet = useCloudSession((s) => s.sheet);
@@ -105,8 +124,11 @@ function GatePage() {
     const view = gateViewOf(sheet, needsMfa, knownVisitor());
     if (!sheet.open || sheet.view !== view) openAuthSheet(view, "gate");
   }, [sheet, needsMfa]);
+  const view = gateViewOf(sheet, needsMfa, knownVisitor());
+  // a first visit gets the sales page below the window; who knows the journal gets the login and nothing else
+  const showcase = !knownVisitor() && (view === "signup" || view === "signin");
   return (
-    <div className="contents" data-testid="entry-gate" data-gate-view={gateViewOf(sheet, needsMfa, knownVisitor())}>
+    <div className="contents" data-testid="entry-gate" data-gate-view={view}>
       <AuthSheet
         gate={{
           header: (
@@ -115,7 +137,15 @@ function GatePage() {
               <p className="aw-gate-lead">{GATE.lead}</p>
             </header>
           ),
-          footer: <GateFoot />,
+          footer: showcase ? (
+            <>
+              <TourLinks />
+              <Showcase />
+              <GateFoot />
+            </>
+          ) : (
+            <GateFoot />
+          ),
         }}
       />
     </div>

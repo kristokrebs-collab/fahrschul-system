@@ -9,6 +9,7 @@
  * reports the real Stripe prices (`/api/v1/billing/status` → `config.prices`), which then win – the page never shows a
  * price that Stripe would not charge. The Stripe price ids live in the server env (`STRIPE_PRICE_<PLAN>_<MONTHLY|YEARLY>`).
  */
+import type { BillingConfig, Service } from "./contract";
 import { FEATURES, GOAL_IDS, LIMIT_KEYS, PLAN_IDS, type BillingInterval, type Feature, type GoalId, type LimitKey, type PlanId } from "./types";
 
 export const PAID_PLANS = ["pro", "premium", "team"] as const;
@@ -231,13 +232,17 @@ export interface PlanCatalogEntry {
 
 /** Premium's AI highlight – sold only where the AI coach works (`highlightsFor`, Review F06). */
 export const COACH_AI_HIGHLIGHT = "KI-Coach mit Wochenanalyse";
+/** The exchange highlights – sold only where the exchange connection (and, for the automatic one, the schedule) works. */
+export const EXCHANGE_FREE_HIGHLIGHT = "CSV-Import und 1 Börse lesend (von Hand)";
+export const EXCHANGE_SYNC_HIGHLIGHT = "Bitunix-Sync – Trades kommen automatisch";
+export const EXCHANGE_MORE_HIGHLIGHT = "5 Bitunix-Verbindungen · 20 GB Screenshots";
 
 export const PLAN_CATALOG: Readonly<Record<PlanId, PlanCatalogEntry>> = {
   free: {
     id: "free",
     name: "Free",
     tagline: "Für den Start – dein Journal, deine Daten.",
-    highlights: ["Journal, Übersicht & Kalender", "Cloud-Sync auf allen Geräten", "CSV-Import und 1 Börse lesend (von Hand)", "Local-first: alles bleibt bei dir"],
+    highlights: ["Journal, Übersicht & Kalender", "Cloud-Sync auf allen Geräten", EXCHANGE_FREE_HIGHLIGHT, "Local-first: alles bleibt bei dir"],
     glyph: "FREE",
   },
   pro: {
@@ -245,7 +250,7 @@ export const PLAN_CATALOG: Readonly<Record<PlanId, PlanCatalogEntry>> = {
     name: "Pro",
     tagline: "Für Trader, die ihren Edge messen wollen.",
     highlights: [
-      "Bitunix-Sync – Trades kommen automatisch",
+      EXCHANGE_SYNC_HIGHLIGHT,
       "Coach findet deine teuersten Fehler",
       "Profi-Statistik & Monte Carlo",
       "Trade-Replay & Box-Scanner",
@@ -257,7 +262,7 @@ export const PLAN_CATALOG: Readonly<Record<PlanId, PlanCatalogEntry>> = {
     id: "premium",
     name: "Premium",
     tagline: "Das volle Labor für Vollzeit-Trader.",
-    highlights: ["Alles aus Pro", COACH_AI_HIGHLIGHT, "Backtest-Labor, API & Webhooks", "5 Bitunix-Verbindungen · 20 GB Screenshots"],
+    highlights: ["Alles aus Pro", COACH_AI_HIGHLIGHT, "Backtest-Labor, API & Webhooks", EXCHANGE_MORE_HIGHLIGHT],
     glyph: "PREMIUM",
   },
   team: {
@@ -282,17 +287,40 @@ export const COACH_AI_FALLBACK_HIGHLIGHT = "Berichte als PDF & eigene Dashboards
 
 export interface Offer {
   coachAi: boolean;
+  /** Services the server cannot deliver right now (`BillingConfig.missingServices`). */
+  missing?: readonly Service[];
 }
+
+/** What a deployment can deliver, read from the server's billing config. */
+export const offerOf = (c: Pick<BillingConfig, "coachAi" | "missingServices"> | null | undefined): Offer => ({ coachAi: c?.coachAi === true, missing: c?.missingServices ?? [] });
+
+/** What a sold feature / limit needs from the server – one missing service and it is not offered. */
+const NEEDS_SERVICE: Readonly<Partial<Record<Feature | LimitKey, readonly Service[]>>> = {
+  exchangeSync: ["exchange", "background"],
+  exchangeConnections: ["exchange"],
+  backgroundSyncConnections: ["exchange", "background"],
+  // the channels a plan adds ARE the mail and the phone: with one of them missing the numbers of the row are not true
+  alertChannels: ["background", "mail", "phone"],
+  phoneCallsPerMonth: ["background", "phone"],
+  stockAnalysis: ["sec"],
+};
+const delivered = (k: Feature | LimitKey, o: Offer): boolean => !(NEEDS_SERVICE[k] ?? []).some((s) => o.missing?.includes(s));
 
 // `Offer.coachAi` = "the server has an AI key" (`ANTHROPIC_API_KEY`): the screenshot import (vision) needs the same key.
 const NEEDS_AI_KEY: readonly (Feature | LimitKey)[] = ["coachAi", "coachAiPerDay", "shotExtract", "shotExtractPerDay"];
-export const featureOffered = (f: Feature, o: Offer): boolean => !NEEDS_AI_KEY.includes(f) || o.coachAi;
+export const featureOffered = (f: Feature, o: Offer): boolean => (!NEEDS_AI_KEY.includes(f) || o.coachAi) && delivered(f, o);
 /** A limit is offered when the function behind it exists (`LIMIT_INFO[k].state`) and the server can deliver it (AI key). */
-export const limitOffered = (k: LimitKey, o: Offer): boolean => LIMIT_INFO[k].state === "live" && (!NEEDS_AI_KEY.includes(k) || o.coachAi);
+export const limitOffered = (k: LimitKey, o: Offer): boolean => LIMIT_INFO[k].state === "live" && (!NEEDS_AI_KEY.includes(k) || o.coachAi) && delivered(k, o);
 
 /** The plan's highlights as they can honestly be sold right now. */
 export function highlightsFor(plan: PlanId, o: Offer): string[] {
-  return PLAN_CATALOG[plan].highlights.map((h) => (h === COACH_AI_HIGHLIGHT && !o.coachAi ? COACH_AI_FALLBACK_HIGHLIGHT : h));
+  return PLAN_CATALOG[plan].highlights.map((h) => {
+    if (h === COACH_AI_HIGHLIGHT && !o.coachAi) return COACH_AI_FALLBACK_HIGHLIGHT;
+    if (h === EXCHANGE_FREE_HIGHLIGHT && !limitOffered("exchangeConnections", o)) return "CSV-Import aus Tabellen und Börsen-Exporten";
+    if (h === EXCHANGE_SYNC_HIGHLIGHT && !featureOffered("exchangeSync", o)) return "Screenshots in der Cloud · 2 GB";
+    if (h === EXCHANGE_MORE_HIGHLIGHT && !limitOffered("exchangeConnections", o)) return "20 GB Screenshots in der Cloud";
+    return h;
+  });
 }
 
 /** List prices in cents (EUR, gross) – per seat for `team`. Owner-editable; Stripe's real prices win at runtime. */
