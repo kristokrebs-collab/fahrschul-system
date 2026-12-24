@@ -14,6 +14,7 @@ import { isMissingTable } from "./account";
 import { envOptional } from "./env";
 import { HttpError } from "./http";
 import { planOf } from "./plan";
+import { goneAtStripe } from "./purchase";
 import { supabaseAdmin } from "./supabase";
 
 /** The part of the Stripe SDK this module uses (structural, so tests inject a fake). */
@@ -84,7 +85,11 @@ export async function cancelBillingForUser(userId: string): Promise<BillingClean
     const customers = [...new Set([...known, ...found.data.map((c) => c.id)])];
     let canceled = 0;
     for (const customer of customers) {
-      const subs = await stripe.subscriptions.list({ customer, status: "all", limit: 100 });
+      const subs = await stripe.subscriptions.list({ customer, status: "all", limit: 100 }).catch((e: unknown) => {
+        // a customer of the test mode after going live: nothing runs there, the account can be deleted
+        if (goneAtStripe(e)) return { data: [] };
+        throw e;
+      });
       for (const s of subs.data) {
         if (!OPEN_STATUSES.has(s.status)) continue;
         await stripe.subscriptions.cancel(s.id, { invoice_now: false, prorate: false });

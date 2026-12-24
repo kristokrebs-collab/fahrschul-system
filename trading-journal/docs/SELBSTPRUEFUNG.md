@@ -147,3 +147,22 @@ Auftrag: „halte dich genau an die Funktionsprüfung“ – die Tabellen von `A
 - Nicht wiederholt: die 74 Zeilen der UX-Matrix einzeln im Browser; Berichte, Scanner / Rechner, Zahlung / Betrieb gehören anderen Aufträgen.
 
 **Stand der Gesamtprüfung:** `npx tsc -b` und `npm run lint` ohne Befund; `npm run build && npm run budget` grün (662,3 / 800 KiB JS, 52,5 / 52,5 KiB CSS). Vollständiger `npx vitest run`: 9 671 Tests grün, 12 rot – alle durch Zeitgrenzen unter der Maschinenlast (Load 20 – 45); einzeln oder mit zwei Workern wiederholt sind alle 670 Dateien grün (`views.aktien` auch auf dem unveränderten Stand `5fa335a3` grün).
+
+## Verkaufsprüfung (24.12.2026)
+
+Auftrag: „prüfe nochmal alles auf maximale Qualität, mache alle Funktionen, dass sie auch funktionieren, damit es wirklich verkaufsreif wird“; das Design und die stark animierten Fassungen bleiben. Geprüft: die Live-Vorschau als Besucher, alle 19 Seiten des Produktionsbaus (Konsole, Überstand), die Bezahl- und Kontologik durch einen unabhängigen Prüfer, die Annahmen über Stripe an der echten Sandbox (Testzahlungsmittel, keine Kartennummer).
+
+| Fund | Korrektur | Beleg |
+|---|---|---|
+| Neue Besucher sahen nur ein Anmeldeformular, nichts über das Produkt | Verkaufsseite unter dem unveränderten Fenster (`src/app/gate/Showcase.tsx`), nur beim ersten Besuch; Aufnahmen aus der App mit Beispieldaten | `gate.spec.ts` (Handy, Desktop, Tablet; axe) |
+| Preisseite verkaufte Börsen-Abgleich, Alarm-Mails und Telefon, die der Server nicht liefern konnte | `missingServices` → `offerOf` | `billing.services.test.ts` |
+| `isProduction()` las `CONTEXT`, das Functions zur Laufzeit nicht bekommen: Sperren der Produktion blieben offen | `Netlify.context.deploy.context` | `billing.services.test.ts` |
+| Rund 25 Anfragen an Binance je Besucher schon vor der Anmeldung | der Markt startet mit der App | `app.marketBoot.gate.test.ts`, `gate.spec.ts` |
+| Zwei Bestellungen kurz nacheinander ergaben zwei Abos; vorbereitete Bestellungen mehrere Testphasen | Prüfung bei Stripe vor und nach der Karte | `purchase.functions.test.ts` (ohne die Korrektur rot) |
+| Pause über die Verlängerung = ein Monat oder Jahr umsonst (nur per API, kein Knopf) | Aktion entfernt | `functions.stripe.test.ts` |
+| Ohne `STRIPE_WEBHOOK_SECRET` wurde kassiert, aber nie freigeschaltet; verlorene Webhooks blieben verloren | Kauf gesperrt; täglicher Abgleich findet verlorene Abos | dieselben Tests |
+| Neue Preis-ID setzte zahlende Bestandskunden auf Free | der gespeicherte Tarif bleibt | dieselben Tests |
+| Geplante Läufe konnten über 30 s dauern und abgebrochen werden | gemeinsames Zeitlimit für Abgleich und Alarme | dieselben Tests |
+| Limit-Ringe auf „Risiko“ überlappten bei 1024 px | so viele Spalten, wie passen | Aufnahme vorher / nachher |
+
+**Nicht geprüft:** eine Bestellung im eingebetteten Bezahlfenster mit 3-D Secure (gibt der Betreiber von Hand ein), Migration 0020 an der echten Datenbank, echte Mails und Anrufe, ein echtes Samsung-Gerät. Was nur der Betreiber tun kann, steht in `BETREIBER-AUFGABEN.md`.

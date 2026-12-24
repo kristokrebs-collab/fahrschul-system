@@ -26,18 +26,26 @@ export interface AlertsCronSummary {
   code: string | null;
 }
 
+/**
+ * A scheduled function is stopped after 30 s. Looking (12 s) and delivering share that time: no delivery STARTS after 19 s, so the slowest one
+ * (a call, 8 s timeout) still ends – a call that was committed and never dialed would be lost (phone calls are at-most-once).
+ */
+const LOOK_BUDGET_MS = 12_000;
+const DELIVER_UNTIL_MS = 19_000;
+
 export async function runAlertsCron(): Promise<AlertsCronSummary> {
+  const started = Date.now();
   if (!envBool("ALERTS_CRON_ENABLED", true)) return { enabled: false, look: null, deliver: null, code: null };
   const store = supabaseAlertStore();
   const appUrl = appOrigin();
   const loaders = defaultLoaders({ now: () => Date.now(), proxyBase: appUrl ? `${appUrl}/api/binance` : null });
-  const look = await runAlerts({ store, loaders });
+  const look = await runAlerts({ store, loaders, budgetMs: LOOK_BUDGET_MS });
   if (look.code === "migration") return { enabled: true, look, deliver: null, code: "migration" };
   let deliver = emptyWorkerSummary();
   let code: string | null = look.code;
   try {
     const deps = defaultDeliverDeps(store);
-    deliver = await runWorker(deps);
+    deliver = await runWorker(deps, { budgetMs: Math.max(0, DELIVER_UNTIL_MS - (Date.now() - started)) });
     await reconcileCalls(deps, deliver);
     const now = new Date();
     if (now.getUTCHours() === 3 && now.getUTCMinutes() < 5) await store.prune();

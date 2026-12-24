@@ -27,6 +27,35 @@ Gemessen auf der Vorschau `deploy-preview-6--xxhuxabbyubzv.netlify.app` (Stand d
 
 **Im Lauf gefundene und im Code behobene Fehler** (wirken erst nach dem nächsten Build der Vorschau): Stripe lehnte jede Bestellung wegen `submit_type` im Abo-Modus ab (keine Checkout-Sitzung war möglich); die Stripe-Seite zeigte „13,70 $“ statt „12 €“ (Adaptive Pricing, jetzt aus); eine Kündigung im Kundenportal zeigte die App weiter als „Testphase“ (Stripe sendet `cancel_at`); Sperrtext sagte falsch „alle Funktionen freigeschaltet“; ein kaputtes Token ergab 500 statt 401; unbekannte Pfade antworteten mit „200 + HTML“ (jetzt 404, `netlify.toml`, **noch nicht auf einem Deploy geprüft**).
 
+## Verkaufsprüfung am 24.12.2026: was gemessen wurde und was jetzt nur du tun kannst
+
+| Bereich | Befund (gemessen) | Was zu tun ist |
+| --- | --- | --- |
+| Produktionsadresse `xxhuxabbyubzv.netlify.app` | antwortet **404**, letzter Produktions-Deploy vom 28.06.2026 ohne Functions | PR in den Produktionszweig übernehmen (`claude/student-status-dashboard-8f8lp3`), danach baut Netlify die Produktion |
+| Zeitpläne (Alarme, Börsen-Abgleich, Backups, Stripe-Abgleich) | Netlify startet sie nur auf dem veröffentlichten Produktions-Deploy – auf der Vorschau laufen sie **nie** | erledigt sich mit dem Produktions-Deploy |
+| Börsenverbindung | `EXCHANGE_ENC_KEY_V1` fehlt in Netlify: „Verbinden“ endet mit „nicht eingerichtet“ | Schlüssel setzen (`openssl rand -base64 32`), sicher aufbewahren, nie ändern |
+| Alarm-Mails, Kündigungs- und Widerrufsbestätigung | `RESEND_API_KEY`, `ALERT_FROM` fehlen | Resend einrichten |
+| Telefon-Alarme | Twilio-Variablen fehlen | Twilio einrichten oder weglassen |
+| Aktien-Analyse (SEC) | `SEC_USER_AGENT` fehlt | Kontakt eintragen, z. B. „Firma kontakt@domain.de“ |
+| Betreiber-Statusseite | `OPS_TOKEN` fehlt | setzen (≥ 24 Zeichen) |
+| Geheimnisse in Netlify | `SUPABASE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `IP_HASH_PEPPER`, `PHONE_HASH_KEY` sind **nicht** als „secret“ markiert | in Netlify „Contains secret values“ einschalten |
+| Datenbank | Migration `0020_sales_ready.sql` ist neu | im SQL Editor einmal ausführen; danach deinem eigenen Konto `comp_plan` geben (`SETUP.md`), sonst setzt der erste Abgleich in Produktion einen von Hand gesetzten Tarif auf Free zurück |
+
+**Bis ein Dienst eingerichtet ist, wird er nicht verkauft:** Preisseite, Vergleich, Tarif-Details und Upgrade-Fenster lassen weg, was der Server gerade nicht liefern kann (`netlify/functions/_lib/services.ts`). Sobald die Variable da ist, erscheint die Funktion nach dem nächsten Deploy von allein.
+
+**Vor dem Wechsel von Test auf Live (Stripe), einmal im SQL Editor:** Testbestellungen gehören zum Testmodus; ihre Kunden gibt es im Live-Modus nicht.
+
+```sql
+-- Test-Abos und Test-Kunden vergessen (NUR direkt vor dem Umstellen auf sk_live_, nie danach)
+delete from public.subscriptions;
+delete from public.billing_customers;
+update public.profiles set plan = coalesce(comp_plan, 'free'), plan_status = case when comp_plan is null then 'none' else 'active' end, trial_end = null;
+```
+
+**In Stripe einstellen (Live):** Einstellungen › Billing › Abonnements und E-Mails › „Wenn alle Versuche fehlschlagen“ = **Abo kündigen**. Mit „als überfällig belassen“ behält ein Kunde, der nie zahlt, seinen Tarif. Eine Rückbuchung (Dispute) beendet das Abo nicht von selbst: Stripe meldet sie dir per Mail, das Abo beendest du dort.
+
+**Preise ändern:** neue Preis-ID in Netlify eintragen genügt. Bestandskunden bleiben auf dem alten Preis und behalten ihren Tarif.
+
 ## Testmodus (V15, 03.12.2026): Bestellen in der Sandbox – und was für den echten Verkauf fehlt
 
 **Neu im Code (wirkt mit dem nächsten Build der Vorschau):** Ist der geheime Stripe-Schlüssel ein **Sandbox-Schlüssel** (`sk_test_…` oder `rk_test_…`), öffnet der Server die Bestellung auch ohne deine Rechtsangaben. Dann geht der ganze Weg: Preis wählen → Konto anlegen oder anmelden (auch über den Bestätigungslink der Mail) → Bestellfenster → Stripe-Testkarte `4242 4242 4242 4242` → „aktiv“ erst nach dem Webhook → Tarif in der App. Überall steht dann ein Hinweis: „TESTMODUS – es wird nichts abgebucht“. Dazu steht dort, dass Impressum, AGB und Datenschutz Entwürfe mit Platzhaltern sind. Mit der Sandbox kann Stripe keine echte Karte belasten.
@@ -93,7 +122,7 @@ Von oben nach unten. Alles Weitere steht in den Abschnitten darunter.
 | ☐ | Projekt anlegen, Region **Central EU (Frankfurt)**, starkes Datenbank-Passwort | supabase.com › New project | Konto, Sync, Dateien, Community | `SETUP.md` §2 |
 | ☐ | Auftragsverarbeitungsvertrag (AVV/DPA) abschließen | Organization › Legal Documents | Datenschutz | `SETUP.md` §2 Punkt 2 |
 | ☐ | Drei Werte notieren: Project URL, Publishable key (`sb_publishable_…`), Secret key (`sb_secret_…`) | Project Settings › API Keys | Kommen in Schritt 3 nach Netlify | `SETUP.md` §2 Punkt 3 |
-| ☐ | **Migrationen 0001 bis 0019** ausführen, in dieser Reihenfolge, **jede genau einmal**, nie eine angewendete ändern | SQL Editor › New query › Datei einfügen › Run (oder `supabase db push`) | Tabellen, Rechte (RLS), Kontingente, Alarme, Kaufnachweise | `SETUP.md` §2.1 (Tabelle aller Dateien) |
+| ☐ | **Migrationen 0001 bis 0020** ausführen, in dieser Reihenfolge, **jede genau einmal**, nie eine angewendete ändern | SQL Editor › New query › Datei einfügen › Run (oder `supabase db push`) | Tabellen, Rechte (RLS), Kontingente, Alarme, Kaufnachweise | `SETUP.md` §2.1 (Tabelle aller Dateien) |
 | ☐ | Kontrolle nach den Migrationen | Table Editor: überall „RLS enabled“. Storage: Buckets `screenshots` und `backups` **privat**, vier Regeln für `screenshots`. Database › Publications › `supabase_realtime`: `journal_docs` angehakt | Kein Datenleck zwischen Nutzern | `SETUP.md` §2.1 „Kontrolle danach“ |
 | ☐ | Site URL und Redirect URLs eintragen – **inkl. `https://<site>/**`** (mit `/**`), damit der Link der Bestätigungs-Mail die vorgewählte Bestellung (`/?order=premium.year.1`) behält | Authentication › URL Configuration | Anmelde-Links führen zurück in die App – und zur gewählten Bestellung (AUTH-06); ohne den Eintrag fällt Supabase auf die Site URL zurück, die Auswahl bleibt dann nur als 60-Minuten-Notiz im selben Browser | `SETUP.md` §2.2 |
 | ☐ | **E-Mail-Bestätigung an** („Confirm email“) | Authentication › Sign In / Providers › Email | Ohne sie kann ein Skript beliebig viele Konten anlegen | `SETUP.md` §2.2 (Einstellungen, die nur du treffen kannst) |
@@ -150,7 +179,7 @@ Alles, was Paket B (Anmeldung, Bezahlfenster, Kaufstrecke) baut, ist bisher **nu
 | ☐ | Eine **Staging- oder Deploy-Preview-URL mit laufenden Netlify Functions** (nicht nur die statische Seite) und `SITE_ORIGIN` auf genau diese Adresse | Rückkehr-URLs von Stripe und aus Mails; BILL-01…BILL-05 |
 | ☐ | **Stripe-Konto im Testmodus**: sechs Test-Preise (`price_…`) → `STRIPE_PRICE_*`, `STRIPE_SECRET_KEY` (`sk_test_…`), Webhook-Endpunkt auf die Staging-Adresse mit allen Ereignissen der Zeile oben → `STRIPE_WEBHOOK_SECRET` (`whsec_…`), Kundenportal im Testmodus eingestellt | BILL-01, BILL-03, BILL-06, BILL-07, BILL-10, BILL-11 |
 | ☐ | Die **Rechtstext-Variablen** (`VITE_LEGAL_*`), damit das Kaufgate `purchaseOpen` aufgeht; die Texte bleiben „Entwurf – Anwalt prüft“ | ohne sie sagt die App ehrlich „nicht bestellbar“ |
-| ☐ | **Supabase-Testprojekt** (URL, Publishable Key, Secret Key), Migrationen 0001–0019, **Redirect URLs inkl. der Staging-Adresse**, „Confirm email“ **an**, **eigener SMTP** (der eingebaute Versand liefert nur wenige Mails pro Stunde) und Raten-Limit **1 Mail je Adresse und Minute** (die App wartet vor „Erneut senden“ genau eine Minute) | AUTH-01, AUTH-04, AUTH-05, AUTH-06, AUTH-08, AUTH-09 |
+| ☐ | **Supabase-Testprojekt** (URL, Publishable Key, Secret Key), Migrationen 0001–0020, **Redirect URLs inkl. der Staging-Adresse**, „Confirm email“ **an**, **eigener SMTP** (der eingebaute Versand liefert nur wenige Mails pro Stunde) und Raten-Limit **1 Mail je Adresse und Minute** (die App wartet vor „Erneut senden“ genau eine Minute) | AUTH-01, AUTH-04, AUTH-05, AUTH-06, AUTH-08, AUTH-09 |
 | ☐ | **Zwei echte Postfächer** für Testkonten (A und B), damit Bestätigungs- und Reset-Mail wirklich ankommen; der Link muss im selben Browser geöffnet werden (PKCE) | AUTH-01, AUTH-04, AUTH-06, DATA-01 |
 | ☐ | Stripe-**Testkarten** (öffentliche Testnummern, keine echten): `4242 4242 4242 4242` Erfolg, `4000 0027 6000 3184` verlangt 3D-Secure, `4000 0000 0000 0002` abgelehnt; für doppelte / verspätete Ereignisse Stripe-CLI oder Dashboard › Webhooks › „Erneut senden“ | BILL-05, BILL-06, BILL-07, BILL-08 |
 | ☐ | **Entscheidung** Steuer (Stripe Tax ja/nein). Das eingebettete Bezahlen ist gebaut (Paket V: Stripe Elements `cardNumber` / `cardExpiry` / `cardCvc`, `@stripe/stripe-js` lazy beim Öffnen, Function `billing-subscribe`): zum Testen `VITE_STRIPE_PUBLISHABLE_KEY=pk_test_…` setzen; ohne ihn (oder mit Stripe Tax) bleibt es beim Weiterleiten | Testkarten wie oben; belegt bisher nur gegen den Mock und die Demo-Felder (`docs/audit/V-VORBILD.md`) |

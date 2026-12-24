@@ -333,9 +333,6 @@ export function createBillingCore(opts: MockBillingOptions = {}): BillingCore {
           else if (r.action === "resume") {
             next.subscription = { ...sub, cancelAtPeriodEnd: false, cancelAt: null, status: sub.status === "paused" ? "active" : sub.status, pausedUntil: null };
             if (sub.status === "paused") next.plan = { plan: sub.plan, status: "active", trialEnd: null };
-          } else if (r.action === "pause") {
-            next.subscription = { ...sub, status: "paused", pausedUntil: day(30) };
-            next.plan = { plan: "free", status: "paused", trialEnd: null };
           }
           write(key, next);
           return send(200, { subscription: next.subscription, plan: next.plan, ...(r.action === "cancel" ? { mail: cfg.mailReady ? "sent" : "unavailable" } : {}) });

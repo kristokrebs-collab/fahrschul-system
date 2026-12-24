@@ -416,7 +416,7 @@ export async function openPortal(flow: PortalFlow = "manage"): Promise<void> {
 }
 
 /** In-app change of the own subscription (cancel at period end, undo, pause). Resolves true on success. */
-export async function changeSubscription(action: PortalAction, opts: { reason?: CancelReason; comment?: string; months?: number } = {}): Promise<boolean> {
+export async function changeSubscription(action: PortalAction, opts: { reason?: CancelReason; comment?: string } = {}): Promise<boolean> {
   if (useBilling.getState().busy) return false;
   const userId = sessionUserId();
   useBilling.setState({ busy: "change" });

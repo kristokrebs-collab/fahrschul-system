@@ -70,7 +70,7 @@ import { envOptional, type ServerEnvName } from "./env";
 import { HttpError } from "./http";
 import { missingServices } from "./services";
 import { paymentsConfigured, planOf } from "./plan";
-import { assertPurchaseOpen, checkConsents, contractMailReady, linkConsentSession, purchaseGate, returnUrls, serverConsentHash, storeConsents } from "./purchase";
+import { assertPurchaseOpen, checkConsents, contractMailReady, goneAtStripe, linkConsentSession, purchaseGate, returnUrls, serverConsentHash, storeConsents } from "./purchase";
 import { supabaseAdmin } from "./supabase";
 
 /* ------------------------------------------------------------------ env */
@@ -139,7 +139,14 @@ export interface StripeApi {
     createBalanceTransaction(id: string, params: Stripe.CustomerCreateBalanceTransactionParams, options?: Stripe.RequestOptions): Promise<{ id: string }>;
     list(params: Stripe.CustomerListParams): Promise<{ data: Stripe.Customer[] }>;
   };
-  checkout: { sessions: { create(params: Stripe.Checkout.SessionCreateParams, options?: Stripe.RequestOptions): Promise<{ id: string; url: string | null }> } };
+  checkout: {
+    sessions: {
+      create(params: Stripe.Checkout.SessionCreateParams, options?: Stripe.RequestOptions): Promise<{ id: string; url: string | null }>;
+      /** Optional like `subscriptions.create`: an earlier, still open payment page of the customer is closed before a new order starts. */
+      list?(params: Stripe.Checkout.SessionListParams): Promise<{ data: Stripe.Checkout.Session[] }>;
+      expire?(id: string): Promise<unknown>;
+    };
+  };
   billingPortal: { sessions: { create(params: Stripe.BillingPortal.SessionCreateParams): Promise<{ url: string }> } };
   subscriptions: {
     /** Paket V (embedded order) – optional, so the older test fakes stay valid; the SDK has it. */
@@ -254,11 +261,26 @@ export function planOfPrice(
   return null;
 }
 
+export type StoredPlan = Pick<SubscriptionRow, "price_id" | "plan" | "interval">;
+
+/**
+ * The plan of a price nobody configures any more. After a price change (`STRIPE_PRICE_…` points to the new id) the existing customers keep
+ * paying the OLD price: they keep the plan they were stored with; a subscription seen for the first time has the plan it was ordered with.
+ * Without this every existing customer fell to Free at the next event while Stripe went on charging (24.12.2026).
+ */
+function planKept(sub: Stripe.Subscription, priceId: string | undefined, stored: StoredPlan | null | undefined): { plan: PlanId; interval: BillingInterval | null } | null {
+  if (stored) return stored.price_id && stored.price_id === priceId && stored.plan !== "free" ? { plan: stored.plan, interval: stored.interval } : null;
+  const plan = sub.metadata?.plan;
+  if (!isPlanId(plan) || plan === "free") return null;
+  const ri = sub.items?.data?.[0]?.price?.recurring?.interval;
+  return { plan, interval: ri === "month" ? "month" : ri === "year" ? "year" : null };
+}
+
 /** The row we store for a Stripe subscription. */
-export function rowFromSubscription(sub: Stripe.Subscription, userId: string, eventAt?: number | null): SubscriptionRow {
+export function rowFromSubscription(sub: Stripe.Subscription, userId: string, eventAt?: number | null, stored?: StoredPlan | null): SubscriptionRow {
   const item = sub.items?.data?.[0];
   const price = item?.price ?? null;
-  const mapped = planOfPrice(price);
+  const mapped = planOfPrice(price) ?? planKept(sub, price?.id, stored);
   if (!mapped) console.error("[fn] subscription with an unknown price", sub.id, price?.id ?? "");
   const seats = Math.max(1, Math.min(1000, item?.quantity ?? 1));
   const unit = typeof price?.unit_amount === "number" ? price.unit_amount : null;
@@ -402,6 +424,10 @@ async function computePlan(userId: string): Promise<PlanInfo> {
   const sb = supabaseAdmin();
   const own = await subscriptionRows(userId);
   const candidates: PlanInfo[] = own.filter((r) => grantsPlan(r.status)).map((r) => ({ plan: r.plan, status: r.status, trialEnd: r.trial_end }));
+  // a plan the operator gave by hand (`profiles.comp_plan`, migration 0020; clients cannot write it). Before 0020 the column is missing: none.
+  const comp = await sb.from("profiles").select("comp_plan").eq("id", userId).maybeSingle();
+  const given = comp.error ? null : (comp.data as { comp_plan?: unknown } | null)?.comp_plan;
+  if (isPlanId(given) && given !== "free") candidates.push({ plan: given, status: "active", trialEnd: null });
   const seat = await sb.from("team_seats").select("owner_id").eq("member_id", userId).maybeSingle();
   const ownerId = validUuid((seat.data as { owner_id?: string } | null)?.owner_id);
   if (ownerId) {
@@ -459,9 +485,9 @@ export async function syncSubscription(
 ): Promise<SyncResult | null> {
   const sb = supabaseAdmin();
   const customer = idOf(sub.customer);
-  const prev = await sb.from("subscriptions").select("user_id,last_event_at").eq("id", sub.id).maybeSingle();
+  const prev = await sb.from("subscriptions").select("user_id,last_event_at,price_id,plan,interval").eq("id", sub.id).maybeSingle();
   if (prev.error && !isMissingTable(prev.error)) dbFail("subscriptions read", prev.error);
-  const prevRow = prev.data as { user_id?: string; last_event_at?: string | null } | null;
+  const prevRow = prev.data as (Partial<StoredPlan> & { user_id?: string; last_event_at?: string | null }) | null;
   // a subscription never moves between users: the first attribution wins
   const userId =
     validUuid(prevRow?.user_id) ?? validUuid(opts.userId) ?? validUuid(sub.metadata?.supabase_user_id) ?? (customer ? await userForCustomer(customer) : null);
@@ -469,7 +495,8 @@ export async function syncSubscription(
     console.error("[fn] subscription without a user", sub.id);
     return null;
   }
-  const row = rowFromSubscription(sub, userId, opts.eventAt ?? null);
+  const stored = prevRow ? { price_id: prevRow.price_id ?? null, plan: prevRow.plan ?? "free", interval: prevRow.interval ?? null } : null;
+  const row = rowFromSubscription(sub, userId, opts.eventAt ?? null, stored);
   const storedAt = prevRow?.last_event_at ? Date.parse(prevRow.last_event_at) : NaN;
   if (!opts.fresh && opts.eventAt && Number.isFinite(storedAt) && storedAt > opts.eventAt * 1000) {
     return { userId, row, plan: await planOf(userId), stale: true };
@@ -803,6 +830,41 @@ export function checkoutSubmitText(trialDays: number): string {
   return `Mit dem Klick auf den Button gibst du eine zahlungspflichtige Bestellung ab.${trial} Das Abo verlängert sich automatisch um die gewählte Laufzeit, bis du kündigst – jederzeit zum Ende der Laufzeit über „Verträge hier kündigen“ in der App.`;
 }
 
+/** A subscription that runs (or can run again) at Stripe – with one of these there is no second order. `incomplete` was never paid. */
+const RUNNING = new Set<string>(["trialing", "active", "past_due", "unpaid", "paused"]);
+const ALREADY = () => new HttpError(409, "already_subscribed", "Du hast schon ein Abo. Tarif wechseln oder kündigen kannst du im Kundenportal.");
+
+/** The customer's subscriptions as STRIPE knows them, not our copy: the copy is only as new as the last webhook. */
+async function subscriptionsAtStripe(customer: string): Promise<Stripe.Subscription[]> {
+  return (await stripeCall("subscriptions", () => stripeApi().subscriptions.list({ customer, status: "all", limit: 100 }))).data;
+}
+const hadTrial = (s: Stripe.Subscription): boolean => !!(s.trial_start || s.trial_end);
+
+/**
+ * One customer, one subscription – asked at Stripe before every order. A webhook can be late or lost: then our copy knows nothing of a
+ * subscription that already charges, and the same person could order (and pay) a second one. What runs there is written here at once, so
+ * the person also GETS the plan they paid for. What an earlier attempt left open (an unpaid subscription, a payment page) is closed, so two
+ * open attempts cannot both be paid.
+ */
+async function onlyOrder(userId: string, orderId: string): Promise<{ hadTrial: boolean }> {
+  const customer = await customerIdOf(userId);
+  if (!customer) return { hadTrial: false };
+  const subs = await subscriptionsAtStripe(customer);
+  const running = subs.filter((s) => RUNNING.has(s.status));
+  if (running.length) {
+    for (const s of running) await syncSubscription(s, { userId, fresh: true, eventAt: Math.floor(Date.now() / 1000) });
+    throw ALREADY();
+  }
+  const api = stripeApi();
+  for (const s of subs) if (s.status === "incomplete" && s.metadata?.order_id !== orderId) await stripeCall("unpaid order", () => api.subscriptions.cancel(s.id));
+  const { list, expire } = api.checkout.sessions;
+  if (list && expire) {
+    const open = await stripeCall("checkout list", () => api.checkout.sessions.list!({ customer, status: "open", limit: 20 }));
+    for (const s of open.data) if (s.metadata?.order_id !== orderId) await stripeCall("checkout expire", () => api.checkout.sessions.expire!(s.id));
+  }
+  return { hadTrial: subs.some(hadTrial) };
+}
+
 /** What every order needs before Stripe sees it (checkout and embedded alike), in the order the checks have always run. */
 interface PreparedOrder {
   priceId: string;
@@ -824,11 +886,10 @@ async function prepareOrder(user: AuthUser, body: CheckoutRequest): Promise<Prep
   const priceId = priceIdFor(body.plan, body.interval);
   if (!billingConfigured() || !priceId) throw new HttpError(503, "billing_unavailable", OFF_MESSAGE);
   const rows = await subscriptionRows(user.id);
-  if (rows.some((r) => grantsPlan(r.status) || r.status === "paused")) {
-    throw new HttpError(409, "already_subscribed", "Du hast schon ein Abo. Tarif wechseln oder kündigen kannst du im Kundenportal.");
-  }
+  if (rows.some((r) => grantsPlan(r.status) || r.status === "paused")) throw ALREADY();
   const consentHash = await checkConsents(body.consents, body.consentHash);
-  const used = await trialUsed(user.id, rows, user.email);
+  const before = await onlyOrder(user.id, body.orderId);
+  const used = before.hadTrial || (await trialUsed(user.id, rows, user.email));
   let ref = normalizeRefCode(body.ref);
   const referrer = ref ? await referrerOf(ref) : null;
   if (!referrer || referrer === user.id) ref = null;
@@ -972,7 +1033,13 @@ export async function createEmbedded(user: AuthUser, body: CheckoutRequest): Pro
   return { kind: "payment", clientSecret: secret, subscriptionId: sub.id, trialDays: 0 };
 }
 
-/** The subscription of a confirmed trial SetupIntent (idempotent per order: the second step and the webhook make the SAME one). */
+/**
+ * The subscription of a confirmed trial SetupIntent (idempotent per order: the second step and the webhook make the SAME one).
+ *
+ * The conditions of the order are checked AGAIN here, at Stripe: between the start of an order and the confirmed card the person may have
+ * finished another one. 409 `already_subscribed` when one runs, 409 `trial_used` when a trial was used meanwhile (several orders started in
+ * advance would otherwise be several free trials, one after the other). Nothing is charged in either case.
+ */
 async function subscriptionFromSetup(si: Stripe.SetupIntent): Promise<{ id: string; card: SubscribeResponse["card"] }> {
   const api = embeddedApi();
   const m = si.metadata ?? {};
@@ -982,6 +1049,13 @@ async function subscriptionFromSetup(si: Stripe.SetupIntent): Promise<{ id: stri
   const price = m.price;
   const order = m.order_id;
   if (!userId || !customer || !pm || !price || !order) throw new HttpError(422, "invalid_body", "Ungültige Bestellung.");
+  const cardOf = si.payment_method && typeof si.payment_method === "object" ? (si.payment_method as Stripe.PaymentMethod).card : null;
+  const card = cardOf ? { brand: cardOf.brand ?? null, last4: cardOf.last4 ?? null } : null;
+  const known = await subscriptionsAtStripe(customer);
+  const same = known.find((x) => x.metadata?.order_id === order);
+  if (same) return { id: same.id, card };
+  if (known.some((x) => RUNNING.has(x.status))) throw ALREADY();
+  if (known.some(hadTrial)) throw new HttpError(409, "trial_used", "Deine Testphase ist schon verbraucht. Es wurde nichts abgebucht. Bitte starte die Bestellung neu.");
   const meta: Record<string, string> = {};
   for (const [k, v] of Object.entries(m)) if (!["tj_kind", "price", "seats", "trial_days", "promotion_code"].includes(k)) meta[k] = v;
   const sub = await stripeCall("subscription", () =>
@@ -997,8 +1071,13 @@ async function subscriptionFromSetup(si: Stripe.SetupIntent): Promise<{ id: stri
       { idempotencyKey: `tj-sub-${userId}-${order}` },
     ),
   );
-  const card = si.payment_method && typeof si.payment_method === "object" ? (si.payment_method as Stripe.PaymentMethod).card : null;
-  return { id: sub.id, card: card ? { brand: card.brand ?? null, last4: card.last4 ?? null } : null };
+  // two orders confirmed in the same second both saw "none": the older one stays, this one ends before its trial does
+  const older = (await subscriptionsAtStripe(customer)).find((x) => x.id !== sub.id && RUNNING.has(x.status) && (x.created < sub.created || (x.created === sub.created && x.id < sub.id)));
+  if (older) {
+    await stripeCall("second subscription", () => api.subscriptions.cancel(sub.id, { invoice_now: false, prorate: false }));
+    throw ALREADY();
+  }
+  return { id: sub.id, card };
 }
 
 /**
@@ -1056,13 +1135,14 @@ export async function createPortal(userId: string, flow: PortalFlow, origin: str
 
 /**
  * In-app changes of the user's OWN current subscription: `cancel` (at period end – the German "Jetzt kündigen" button,
- * with the reason as Stripe `cancellation_details`), `resume` (undo the cancellation / end a pause), `pause` (1–3
- * months without invoices; paused = no paid features). Writes the result right away (the webhook confirms it later).
+ * with the reason as Stripe `cancellation_details`), `resume` (undo the cancellation / end a pause the operator set in Stripe). There is no
+ * `pause` for customers: Stripe voids the invoices of a pause, so pausing over the renewal and resuming afterwards was a free month or
+ * year (24.12.2026; no button ever offered it). Writes the result right away (the webhook confirms it later).
  */
 export async function changeSubscription(
   userId: string,
   action: PortalAction,
-  opts: { reason?: CancelReason; comment?: string; months?: number } = {},
+  opts: { reason?: CancelReason; comment?: string } = {},
 ): Promise<{ subscription: SubscriptionSummary | null; plan: PlanInfo }> {
   const current = pickCurrent(await subscriptionRows(userId));
   if (!current || !OPEN.has(current.status)) throw new HttpError(404, "no_subscription", "Es läuft gerade kein Abo.");
@@ -1073,16 +1153,11 @@ export async function changeSubscription(
   } else if (action === "resume") {
     // Stripe refuses `cancel_at_period_end` and `cancel_at` in one request; `cancel_at: ""` alone clears BOTH kinds of cancellation (checked on the real sandbox)
     params = { ...(current.cancel_at || current.cancel_at_period_end ? { cancel_at: "" as const } : { cancel_at_period_end: false }), ...(current.status === "paused" || current.pause_resumes_at ? { pause_collection: "" as const } : {}) };
-  } else if (action === "feedback") {
+  } else {
     // the optional reason AFTER the cancellation was confirmed (§ 312k: no question stands in front of the confirmation)
     if (!current.cancel_at_period_end) throw new HttpError(409, "not_canceled", "Es gibt keine Kündigung, zu der du etwas sagen könntest.");
     const comment = opts.comment?.trim().slice(0, 500);
     params = { cancellation_details: { ...(opts.reason ? { feedback: opts.reason } : {}), ...(comment ? { comment } : {}) } };
-  } else {
-    if (current.status !== "active" || current.cancel_at_period_end)
-      throw new HttpError(409, "cannot_pause", "Pausieren geht nur bei einem laufenden, bezahlten Abo.");
-    const months = Math.max(1, Math.min(3, Math.round(opts.months ?? 1)));
-    params = { pause_collection: { behavior: "void", resumes_at: Math.floor(Date.now() / 1000) + months * 30 * 86_400 } };
   }
   const sub = await stripeCall(`subscription ${action}`, () => stripeApi().subscriptions.update(current.id, params));
   const res = await syncSubscription(sub, { userId, fresh: true, eventAt: Math.floor(Date.now() / 1000) });
@@ -1402,6 +1477,17 @@ const SUB_EVENTS = new Set([
   "customer.subscription.trial_will_end",
 ]);
 
+/** Like `freshSubscription`, but says when the subscription does not exist at Stripe at all. */
+export async function lookUpSubscription(id: string): Promise<Stripe.Subscription | "gone" | null> {
+  try {
+    return await stripeApi().subscriptions.retrieve(id);
+  } catch (e) {
+    if (goneAtStripe(e)) return "gone";
+    console.error("[fn] subscription re-read failed", id, (e as { code?: string }).code ?? "");
+    return null;
+  }
+}
+
 /** Re-reads a subscription from Stripe (latest state); null when that fails (the caller then uses the snapshot). */
 export async function freshSubscription(id: string): Promise<Stripe.Subscription | null> {
   try {
@@ -1419,7 +1505,13 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<"processed
     // second step, so whichever comes first makes it and the other gets the same one back)
     const si = event.data.object as Stripe.SetupIntent;
     if (si.metadata?.tj_kind !== EMBEDDED_KIND) return "ignored";
-    await subscriptionFromSetup(si);
+    try {
+      await subscriptionFromSetup(si);
+    } catch (e) {
+      // refused for good (a subscription runs, the trial is used): acknowledged – a retry would find the same
+      if (e instanceof HttpError && e.status === 409) return "ignored";
+      throw e;
+    }
     return "processed";
   }
   if (event.type === "checkout.session.completed") {

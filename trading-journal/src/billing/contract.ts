@@ -221,7 +221,7 @@ export interface ContractConfirmResponse {
 export const PORTAL_FLOWS = ["manage", "cancel", "update", "payment"] as const;
 export type PortalFlow = (typeof PORTAL_FLOWS)[number];
 
-export const PORTAL_ACTIONS = ["cancel", "resume", "pause", "feedback"] as const;
+export const PORTAL_ACTIONS = ["cancel", "resume", "feedback"] as const;
 export type PortalAction = (typeof PORTAL_ACTIONS)[number];
 
 /** Stripe's `cancellation_details.feedback` values. */
@@ -244,8 +244,6 @@ export interface PortalRequest {
   action?: PortalAction;
   reason?: CancelReason;
   comment?: string;
-  /** pause: months (1–3). */
-  months?: number;
   returnTo?: string;
 }
 

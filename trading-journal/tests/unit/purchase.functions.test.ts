@@ -1031,3 +1031,89 @@ describe("Paket V: billing-subscribe (the card goes from the browser to Stripe, 
   });
 });
 
+
+/* ------------------------------------------------------------------ one customer, one subscription (Verkaufsprüfung 24.12.2026) */
+
+describe("one customer, one subscription – asked at Stripe, whatever our copy says", () => {
+  const code = (r: { body: Record<string, unknown> }) => (r.body.error as { code: string } | undefined)?.code;
+  /** What Stripe sends when the card of an order is confirmed. */
+  const setupEvent = async (e: Embedded, id: string) => {
+    const payload = JSON.stringify({ id: `evt_${id}`, object: "event", type: "setup_intent.succeeded", created: NOW_S, data: { object: { ...e.intents.get(id)!, payment_method: "pm_card_visa" } }, livemode: false, api_version: "x", pending_webhooks: 1, request: null });
+    return call(webhookFn, new Request("https://journal.example/api/v1/stripe/webhook", { method: "POST", body: payload, headers: { "stripe-signature": sdk.webhooks.generateTestHeaderString({ payload, secret: WHSEC }) } }));
+  };
+  const running = () => [...stripe.subs.values()].filter((x) => x.status !== "canceled" && x.status !== "incomplete");
+
+  it("two orders started, both cards confirmed, no subscription event yet: ONE subscription – the second is refused and Stripe does not retry", async () => {
+    const e = embedded();
+    const [a, b] = [order(), order()];
+    const idA = String((await subscribeCall(a)).body.clientSecret);
+    const idB = String((await subscribeCall(b)).body.clientSecret);
+    expect((await setupEvent(e, confirmCard(e, idA))).status).toBe(200);
+    expect(db.tables.subscriptions).toHaveLength(0); // our copy knows nothing yet
+    const second = await setupEvent(e, confirmCard(e, idB));
+    expect(second.status).toBe(200); // acknowledged: a retry would find the same
+    expect(code(await subscribeCall({ ...b, setupIntent: idB.split("_secret_")[0] }))).toBe("already_subscribed");
+    expect(running()).toHaveLength(1);
+    expect(e.created).toHaveLength(1);
+  });
+
+  it("two cards confirmed in the same second (both saw nothing): the older subscription stays, the second one ends at once", async () => {
+    const e = embedded();
+    const [a, b] = [order(), order()];
+    const idA = String((await subscribeCall(a)).body.clientSecret);
+    const idB = String((await subscribeCall(b)).body.clientSecret);
+    confirmCard(e, idA);
+    confirmCard(e, idB);
+    // the check before the creation runs for both before either has created anything
+    const list = stripe.api.subscriptions.list;
+    let blind = 2;
+    stripe.api.subscriptions.list = async (p) => (blind-- > 0 ? { data: [] } : list(p));
+    const res = await Promise.all([subscribeCall({ ...a, setupIntent: idA.split("_secret_")[0] }), subscribeCall({ ...b, setupIntent: idB.split("_secret_")[0] })]);
+    expect(res.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(running()).toHaveLength(1);
+  });
+
+  it("trials cannot be stocked up: an intent started before the first trial ended gives no second one", async () => {
+    const e = embedded();
+    const [a, b] = [order(), order()];
+    const idA = String((await subscribeCall(a)).body.clientSecret);
+    const idB = String((await subscribeCall(b)).body.clientSecret);
+    await setupEvent(e, confirmCard(e, idA));
+    const first = [...stripe.subs.values()][0]!;
+    stripe.subs.set(first.id, { ...first, status: "canceled", trial_start: NOW_S - 100, trial_end: NOW_S - 10 } as Stripe.Subscription);
+    confirmCard(e, idB);
+    expect(code(await subscribeCall({ ...b, setupIntent: idB.split("_secret_")[0] }))).toBe("trial_used");
+    expect(e.created).toHaveLength(1);
+    // and a NEW order after it is one without a trial, although our copy never heard of the first
+    expect((await subscribeCall(order())).body).toMatchObject({ kind: "payment", trialDays: 0 });
+  });
+
+  it("paid, but the webhook never arrived: the next order is refused – and the person gets the plan they paid for", async () => {
+    embedded();
+    db.tables.billing_customers!.push({ user_id: U1, stripe_customer_id: "cus_1" });
+    stripe.subs.set("sub_paid", stripeSub("sub_paid", { status: "active", user: U1 }));
+    expect(code(await subscribeCall(order()))).toBe("already_subscribed");
+    expect(code(await checkout(order()))).toBe("already_subscribed");
+    expect(db.tables.profiles!.find((p) => p.id === U1)).toMatchObject({ plan: "pro", plan_status: "active" });
+  });
+
+  it("an earlier unpaid attempt is closed before a new one starts, so both cannot be paid", async () => {
+    process.env.TRIAL_DAYS = "0";
+    const e = embedded();
+    const a = order();
+    await subscribeCall(a);
+    await subscribeCall(a); // the same order again keeps its own attempt
+    expect(stripe.canceled).toEqual([]);
+    await subscribeCall(order({ interval: "year" }));
+    delete process.env.TRIAL_DAYS;
+    expect(stripe.canceled).toEqual([e.created[0]!.id]);
+  });
+
+  it("without the webhook's secret nothing is sold: a payment would never become a plan", async () => {
+    embedded();
+    delete process.env.STRIPE_WEBHOOK_SECRET;
+    expect(purchaseGate()).toMatchObject({ open: false, blockedBy: ["stripe"] });
+    expect((await subscribeCall(order())).status).toBe(503);
+    expect(db.tables.consents).toHaveLength(0);
+  });
+});

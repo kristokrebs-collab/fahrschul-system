@@ -59,7 +59,7 @@ Prüfbefehle (dieselben wie in der CI): `npm run typecheck && npm run lint && np
    - **Publishable key** (`sb_publishable_…`) → `VITE_SUPABASE_PUBLISHABLE_KEY` (öffentlich, landet im Bundle)
    - **Secret key** (`sb_secret_…`) → `SUPABASE_SECRET_KEY` (**nur** für die Functions, niemals mit `VITE_`-Präfix)
 
-### 2.1 Migrationen 0001 → 0019
+### 2.1 Migrationen 0001 → 0020
 
 Die Dateien liegen in `trading-journal/supabase/migrations/` und werden **genau einmal, in dieser Reihenfolge**
 ausgeführt (nie eine angewendete Migration ändern – Änderungen kommen als neue Datei):
@@ -85,9 +85,10 @@ ausgeführt (nie eine angewendete Migration ändern – Änderungen kommen als n
 | `0017_contract_grants.sql` | Korrektur zu 0016: der Browser liest von `contract_requests` keine Hash-Spalten (`email_hash`, `token_hash`) mehr; gelesen wird dort ohnehin nur in den Functions. Richtlinien und Schreibwege bleiben, ohne sie läuft alles weiter (nur das Recht wäre weiter als nötig) |
 | `0018_quotas_visibility.sql` | Sicherheitsrunde 11: Kontingente prüft jetzt die Datenbank selbst, nicht nur App und Functions – Journal (höchstens 100 000 Datensätze und 256 MiB je Konto, Zähler in `user_usage`), Simulationen (neue je Tag nach Tarif: Free 20, Pro 200, Premium/Team höchstens 2 000; höchstens 5 000 gespeicherte), Screenshot-Bucket (Summe je Konto nach Tarif: Pro 2 GB, Premium/Team 20 GB; die Datei, die gerade hochgeladen wird, zählt erst danach mit – die Summe kann also um diese eine Datei (höchstens 5 MB) überschritten werden) und Backup-Bucket (höchstens 512 MiB je Datei). Dazu sehen Schüler in Mentor-Gruppen die anderen Schüler weder in `group_members` noch in `social_profiles`, und `cloud_shots_allowed()` beantwortet nur noch die Frage nach dem eigenen Tarif. Die Zahlen ohne Gegenstück im Tarifdokument sind Vorschläge, die du bestätigst (E8, `docs/TARIFE.md`). Ohne die Migration funktioniert alles wie vorher – nur ohne diese Obergrenzen |
 | `0019_trial_tombstones.sql` | Sicherheits-Fixpaket Runde 11 (Paket A): `trial_tombstones` – wenn ein Konto mit Testphase gelöscht wird, bleibt nur der Schlüssel-Hash (HMAC mit `IP_HASH_PEPPER`) der Adresse zurück, damit dieselbe Adresse nicht am nächsten Tag die nächste Testphase bekommt; dazu Indizes für die Aufbewahrungsfristen (`audit_log (at)`, `contract_requests (received_at)`). Ohne sie läuft alles weiter, nur ohne die Testphasen-Sperre über Kontolöschungen hinweg |
+| `0020_sales_ready.sql` | Verkaufsprüfung 24.12.2026: der Zustimmungsnachweis darf auch auf Bestellungen in der App verweisen (`seti_…`, `sub_…`); `profiles.comp_plan` = ein Tarif, den du von Hand vergibst. Ändert keine Daten |
 
 **Variante A – SQL-Editor (ohne CLI):** Supabase → **SQL Editor → New query** → Inhalt von `0001_core.sql` einfügen →
-**Run** → „Success“ abwarten. Dann `0002` bis `0018` (die Nummern dazwischen, die es gibt) genauso.
+**Run** → „Success“ abwarten. Dann `0002` bis `0020` (die Nummern dazwischen, die es gibt) genauso.
 
 **Variante B – CLI:**
 
@@ -293,7 +294,7 @@ stripe trigger checkout.session.completed
 Eigenen Zugang ohne Abo (z. B. für den Betreiber), im SQL-Editor:
 
 ```sql
-update profiles set plan = 'premium', plan_status = 'active' where id = '<user-uuid>';   -- plan_status muss Zugang geben (active/trialing/past_due); bleibt, bis ein Webhook für diesen Nutzer ihn neu setzt
+update profiles set comp_plan = 'premium', plan = 'premium', plan_status = 'active' where id = '<user-uuid>';   -- bleibt, bis du comp_plan wieder auf null setzt (Migration 0020). NUR plan zu setzen hält höchstens einen Tag: der tägliche Abgleich mit Stripe rechnet plan neu aus
 ```
 
 ### 4.1 Affiliates verwalten (SQL, es gibt dafür keine Admin-Seite in der App)
@@ -330,7 +331,7 @@ Der Affiliate sieht seine Provisionen (offen / bezahlt) selbst in der Karte **Em
 Auszahlungen braucht, kann statt dessen einen externen Affiliate-Dienst mit Stripe-Anbindung nutzen – der ist in der App
 nicht eingebaut.
 
-**Live gehen:** dieselben Produkte, Preise, Webhook und Portal-Einstellungen im Live-Modus anlegen, `sk_live_…`,
+**Live gehen:** zuerst die Testbestellungen aus der Datenbank nehmen (SQL in `docs/BETREIBER-AUFGABEN.md`, „Vor dem Wechsel von Test auf Live“), dann dieselben Produkte, Preise, Webhook und Portal-Einstellungen im Live-Modus anlegen, `sk_live_…`,
 das neue `whsec_…` und die Live-`price_…`-IDs in Netlify eintragen, neu deployen. Vorher Impressum, AGB, Widerruf und
 Datenschutzerklärung bereitstellen und eintragen (Abschnitt 4.2).
 

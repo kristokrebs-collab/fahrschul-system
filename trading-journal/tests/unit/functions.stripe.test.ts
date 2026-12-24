@@ -37,6 +37,7 @@ import checkoutFn from "../../netlify/functions/billing-checkout.mts";
 import portalFn from "../../netlify/functions/billing-portal.mts";
 import codeFn from "../../netlify/functions/billing-code.mts";
 import referralFn from "../../netlify/functions/billing-referral.mts";
+import { goneAtStripe } from "../../netlify/functions/_lib/purchase";
 import webhookFn from "../../netlify/functions/stripe-webhook.mts";
 
 const ctx = { ip: "203.0.113.9" } as Parameters<typeof statusFn>[1];
@@ -1006,7 +1007,7 @@ describe("POST /api/v1/billing/portal", () => {
     expect(stripe.portal[3]!.flow_data).toEqual({ type: "payment_method_update" });
   });
 
-  it("in-app cancellation at period end with the reason; undo; pause", async () => {
+  it("in-app cancellation at period end with the reason; undo; the operator's pause ends", async () => {
     await subscribe();
     const res = await portal({ action: "cancel", reason: "too_expensive", comment: "  zu teuer gerade  " });
     expect(res.status).toBe(200);
@@ -1021,18 +1022,19 @@ describe("POST /api/v1/billing/portal", () => {
     // `cancel_at: ""` alone clears a cancellation of either kind (Stripe refuses both parameters in one request)
     expect(stripe.updates[1]).toEqual({ id: "sub_1", params: { cancel_at: "" } });
     expect(undo.body.subscription).toMatchObject({ cancelAtPeriodEnd: false });
-    const pause = await portal({ action: "pause", months: 2 });
-    expect(stripe.updates[2]!.params.pause_collection).toMatchObject({ behavior: "void" });
-    expect(pause.body.subscription).toMatchObject({ status: "paused", pausedUntil: expect.any(String) });
-    expect(pause.body.plan).toMatchObject({ plan: "free", status: "paused" });
+    // a pause the OPERATOR set in Stripe ends with the same button
+    stripe.subs.set("sub_1", { ...stripe.subs.get("sub_1")!, pause_collection: { behavior: "void", resumes_at: null } } as Stripe.Subscription);
+    await deliver(event("customer.subscription.updated", stripe.subs.get("sub_1"), NOW + 5));
+    expect(profile(db, U1)).toMatchObject({ plan: "free", plan_status: "paused" });
     const resume = await portal({ action: "resume" });
-    expect(stripe.updates[3]!.params).toMatchObject({ pause_collection: "" });
+    expect(stripe.updates[2]!.params).toMatchObject({ pause_collection: "" });
     expect(resume.body.plan).toMatchObject({ plan: "pro", status: "active" });
   });
 
-  it("pausing a trial is refused; flow and action together are invalid", async () => {
-    await subscribe({ status: "trialing" });
-    expect((await portal({ action: "pause" })).status).toBe(409);
+  it("customers cannot pause (a pause over the renewal was a free month or year); flow and action together are invalid", async () => {
+    await subscribe();
+    expect((await portal({ action: "pause", months: 2 })).status).toBe(422);
+    expect(stripe.updates).toEqual([]);
     expect((await portal({ action: "cancel", flow: "cancel" })).status).toBe(422);
   });
 });
@@ -1400,6 +1402,70 @@ describe("billing-reconcile: the daily comparison with Stripe (Linse 1 #13)", ()
     expect(await reconcileBilling()).toMatchObject({ stripe: true, subscriptions: 0, subscriptionsFailed: 1 });
     setEnv(false);
     expect(await reconcileBilling()).toMatchObject({ stripe: false, subscriptions: 0 });
+  });
+});
+
+describe("Verkaufsprüfung 24.12.2026: price change, lost webhook, going live, a plan given by hand, the time limit", () => {
+  const active = (id: string, o: Parameters<typeof stripeSub>[1] = {}) => stripeSub(id, { status: "active", user: U1, trialEnd: null, ...o });
+  it("a new price id: existing customers on the old price keep their plan (event and daily run); an unknown price they switch TO does not", async () => {
+    await deliver(event("customer.subscription.created", (stripe.subs.set("sub_1", active("sub_1")), stripe.subs.get("sub_1")), NOW));
+    expect(profile(db, U1)).toMatchObject({ plan: "pro" });
+    process.env.STRIPE_PRICE_PRO_MONTHLY = "price_pro_m_2027";
+    await deliver(event("invoice.paid", { id: "in_9", object: "invoice", parent: { subscription_details: { subscription: "sub_1" } } }, NOW + 5));
+    await reconcileBilling();
+    expect(db.tables.subscriptions![0]).toMatchObject({ plan: "pro", interval: "month", price_id: "price_pro_m" });
+    expect(profile(db, U1)).toMatchObject({ plan: "pro", plan_status: "active" });
+    expect(rowFromSubscription(active("sub_1", { price: "price_foreign" }), U1, null, { price_id: "price_pro_m", plan: "pro", interval: "month" }).plan).toBe("free");
+    // seen for the first time: the plan it was ordered with
+    const ordered = active("sub_2", { price: "price_old" });
+    expect(rowFromSubscription({ ...ordered, metadata: { ...ordered.metadata, plan: "premium" } }, U1).plan).toBe("premium");
+  });
+
+  it("a subscription Stripe sold and no webhook ever told us about: the daily run gives the plan", async () => {
+    const lost = active("sub_lost");
+    stripe.subs.set("sub_lost", lost);
+    stripe.subs.set("sub_unpaid", active("sub_unpaid", { status: "incomplete", user: U2 }));
+    const list = stripe.api.subscriptions.list;
+    stripe.api.subscriptions.list = async (p) => (p.created ? { data: [...stripe.subs.values()] } : list(p));
+    expect(await reconcileBilling()).toMatchObject({ recovered: 1 });
+    expect(profile(db, U1)).toMatchObject({ plan: "pro", plan_status: "active" });
+    expect(profile(db, U2)).toMatchObject({ plan: "free" });
+  });
+
+  it("after going live a test-mode subscription ends (live key only); with a test key a missing one changes nothing", async () => {
+    db.tables.subscriptions!.push({ ...rowFromSubscription(active("sub_test"), U1), status: "active" });
+    Object.assign(profile(db, U1), { plan: "pro", plan_status: "active" });
+    expect(await reconcileBilling()).toMatchObject({ subscriptionsFailed: 1 });
+    expect(profile(db, U1)).toMatchObject({ plan: "pro" });
+    process.env.STRIPE_SECRET_KEY = "sk_live_x";
+    expect(await reconcileBilling()).toMatchObject({ subscriptionsFailed: 0 });
+    expect(db.tables.subscriptions![0]).toMatchObject({ status: "canceled" });
+    expect(profile(db, U1)).toMatchObject({ plan: "free" });
+  });
+
+  it("going live: goneAtStripe believes only a live key", () => {
+    const e = { code: "resource_missing" };
+    expect(goneAtStripe(e)).toBe(false);
+    process.env.STRIPE_SECRET_KEY = "sk_live_x";
+    expect(goneAtStripe(e)).toBe(true);
+    expect(goneAtStripe({ code: "rate_limit" })).toBe(false);
+  });
+
+  it("a plan given by hand (comp_plan) survives the daily run; a better own subscription wins", async () => {
+    Object.assign(profile(db, U2), { plan: "premium", plan_status: "active", comp_plan: "premium" });
+    await reconcileBilling();
+    expect(profile(db, U2)).toMatchObject({ plan: "premium", plan_status: "active" });
+    Object.assign(profile(db, U1), { comp_plan: "pro" });
+    stripe.subs.set("sub_p", active("sub_p", { price: "price_prem_m" }));
+    await deliver(event("customer.subscription.created", stripe.subs.get("sub_p")));
+    expect(profile(db, U1)).toMatchObject({ plan: "premium" });
+  });
+
+  it("the daily run stops at its deadline and says so – the credits and the lost orders come first", async () => {
+    for (const [i, u] of [U1, U2, U3].entries()) db.tables.subscriptions!.push({ ...rowFromSubscription(active(`sub_${i}`, { user: u }), u), status: "active" });
+    const r = await reconcileBilling(Date.now(), 0);
+    expect(r).toMatchObject({ cut: true, subscriptions: 0, profiles: 0 });
+    expect(await reconcileBilling()).toMatchObject({ cut: false });
   });
 });
 

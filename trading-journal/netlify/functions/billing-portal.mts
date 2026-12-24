@@ -2,9 +2,9 @@
  * POST /api/v1/billing/portal (P10) – two kinds of request:
  * - `{ flow: "manage" | "cancel" | "update" | "payment", returnTo? }` → `{ url }`: a Stripe Customer Portal session,
  *   deep-linked into the cancel (`subscription_cancel`), plan-change or payment-method flow;
- * - `{ action: "cancel" | "resume" | "pause", reason?, comment?, months? }` → `{ subscription, plan }`: the in-app
+ * - `{ action: "cancel" | "resume" | "feedback", reason?, comment? }` → `{ subscription, plan }`: the in-app
  *   change of the user's OWN subscription – "Jetzt kündigen" (at period end, reason → Stripe cancellation_details),
- *   "Kündigung zurücknehmen", "Pausieren" (1–3 months, no invoices, no paid features while paused).
+ *   "Kündigung zurücknehmen", the reason afterwards. No pause for customers (a pause over the renewal was a free term).
  */
 import type { Config } from "@netlify/functions";
 import { z } from "zod";
@@ -21,7 +21,6 @@ const Body = z.object({
   action: z.enum(PORTAL_ACTIONS).optional(),
   reason: z.enum(CANCEL_REASONS).optional(),
   comment: z.string().max(1000).optional(),
-  months: z.number().int().min(1).max(3).optional(),
   returnTo: z.string().max(200).optional(),
 });
 
@@ -32,7 +31,7 @@ export default handler(async (req, ctx) => {
   const body = await readJson(req, Body, { maxBytes: 4096 });
   if (body.action) {
     if (body.flow) throw new HttpError(422, "invalid_body", "Entweder flow oder action.");
-    const out = await changeSubscription(user.id, body.action, { reason: body.reason, comment: body.comment, months: body.months });
+    const out = await changeSubscription(user.id, body.action, { reason: body.reason, comment: body.comment });
     // § 312k Abs. 4 BGB: the cancellation is confirmed by mail (content, date and time, end of the contract) when mail is set up
     if (body.action === "cancel") {
       const mail = await recordInAppCancel(user, out.subscription?.cancelAt ?? out.subscription?.currentPeriodEnd ?? null);

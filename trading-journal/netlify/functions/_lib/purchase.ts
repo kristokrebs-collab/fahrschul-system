@@ -62,13 +62,20 @@ export function stripeKeyMode(raw: string | undefined = envOptional("STRIPE_SECR
   return null;
 }
 
+/**
+ * Stripe does not know this object. Believed only of a LIVE key: it is what the test orders look like after going live. With a test key
+ * it can be the operator's mix-up of the two keys, and a paying customer must not lose the plan over that.
+ */
+export const goneAtStripe = (e: unknown): boolean => (e as { code?: string } | null)?.code === "resource_missing" && stripeKeyMode() === "live";
+
 export function purchaseGate(): PurchaseGate {
   const blockedBy: PurchaseBlock[] = [];
   const stripe = paymentsConfigured();
   // the publishable key (when the functions see it too) must not be a live one: a mixed set-up is never opened for testing
   const testMode = stripe && stripeKeyMode() === "test" && !/^pk_live_/.test(lenv("VITE_STRIPE_PUBLISHABLE_KEY"));
   const legal = legalReady();
-  if (!stripe) blockedBy.push("stripe");
+  // without the webhook's secret a payment is taken and never turned into a plan (only the webhook does that): nothing is sold then
+  if (!stripe || !envOptional("STRIPE_WEBHOOK_SECRET")) blockedBy.push("stripe");
   // the legal texts may only be missing in Stripe's sandbox (nothing is sold); with a live key they are required
   if (!legal && !testMode) blockedBy.push("legal");
   return { open: blockedBy.length === 0, blockedBy, testMode, legalDraft: !legal };
