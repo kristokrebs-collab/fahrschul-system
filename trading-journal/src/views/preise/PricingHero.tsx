@@ -4,8 +4,8 @@ import { cn } from "@/lib/cn";
 import { planCta } from "@/billing/ctas";
 import { useCloudSession } from "@/cloud/session";
 import { displayPrice, formatMoney } from "@/billing/format";
-import { PLAN_CATALOG } from "@/billing/plans";
-import { openPortal, requestOrder, useBilling, useBillingMode, useEffectivePlan, usePurchaseGate, useTrialDays } from "@/billing/store";
+import { highlightsFor } from "@/billing/plans";
+import { openPortal, requestOrder, useBilling, useBillingMode, useEffectivePlan, usePurchaseGate, useTrialDays, useOffer } from "@/billing/store";
 import { Mark, PriceDigits } from "@/billing/ui/parts";
 import { AsciiCascade } from "@/motion/pulse/AsciiCascade";
 import { LaunchGrid, LaunchSlot } from "@/motion/pulse/LaunchGrid";
@@ -57,7 +57,8 @@ export function PricingHero({ className }: { className?: string }) {
   const gate = usePurchaseGate();
   const cta = planCta({ plan: "pro", signedIn, currentPlan: current.plan, hasSubscription: !!subscription, mode, purchaseOpen: gate.open, available: !config || config.available.includes("pro") });
   const trial = useTrialDays();
-  const pro = PLAN_CATALOG.pro;
+  // only what the server can deliver right now (`offerOf`)
+  const highlights = highlightsFor("pro", useOffer());
   const price = displayPrice("pro", interval, config?.prices);
   const slots = useMemo(
     () =>
@@ -92,7 +93,7 @@ export function PricingHero({ className }: { className?: string }) {
             </span>
           </div>
           <ul className="grid gap-2.5 text-[13.5px]">
-            {pro.highlights.slice(0, 3).map((h, i) => (
+            {highlights.slice(0, 3).map((h, i) => (
               <li key={h} className="flex items-start gap-2.5">
                 <Mark on delay={2.4 + i * 0.12} className="mt-px shrink-0" />
                 <span>{h}</span>
