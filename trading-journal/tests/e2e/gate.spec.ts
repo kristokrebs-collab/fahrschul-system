@@ -258,7 +258,7 @@ test.describe("Konto-Pflicht: das Tor vor der App", () => {
     // the whole price is named beside the monthly one, the numbers are the server's
     const price = show.getByRole("region", { name: "Preise" });
     await price.scrollIntoViewIfNeeded();
-    await expect(price).toContainText("pro Monat, 120 € im Jahr, inkl. USt.");
+    await expect(price).toContainText(/pro Monat, 120 € im Jahr, inkl\.\sUSt\./);
     const axe = await new AxeBuilder({ page }).include('[data-testid="gate-showcase"]').withTags(TAGS).analyze();
     expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
     await expectNoHorizontalScroll(page);

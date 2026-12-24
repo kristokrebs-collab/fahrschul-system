@@ -145,10 +145,10 @@
   margin-top: 8px;
   border-radius: 14px;
 }
-/* the two dense pictures: cropped to their left part, so the text in them is readable on a phone */
-.gs-step .gs-stage[data-shot="trades"],
-.gs-step .gs-stage[data-shot="coach"] {
-  aspect-ratio: 5 / 4;
+@media (max-width: 640px) {
+  .gs-step .gs-stage {
+    aspect-ratio: 716 / 860;
+  }
 }
 .gs-source {
   margin: 16px 0 0;
@@ -167,48 +167,135 @@
   padding-top: 18px;
   border-top: 1px solid var(--color-line);
 }
+
+/* der Abschluss: dieselbe Karte wie oben – schwarz, schräger Schnitt mit roter Kante, Papier. Schmal liegt der Schnitt quer. */
+.gs-card {
+  --cut: 34px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 34px;
+  background:
+    radial-gradient(90% 70% at 0% 100%, color-mix(in srgb, var(--color-signal) 20%, transparent), transparent 70%),
+    #080808;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 40px 90px -40px #000;
+}
+.gs-dark {
+  display: grid;
+  gap: 14px;
+  padding: 34px 26px 26px;
+}
+.gs-dark .gs-h2 {
+  color: #f2f2f2;
+}
+.gs-dark .gs-lead {
+  color: #a8a8a8;
+}
+.gs-paper {
+  position: relative;
+  isolation: isolate;
+  padding: calc(var(--cut) + 22px) 26px 26px;
+}
+.gs-paper::before,
+.gs-paper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(160deg, #fff, #f4f3f1);
+  clip-path: polygon(0 0, 100% var(--cut), 100% 100%, 0 100%);
+}
+.gs-paper::before {
+  top: -3px;
+  z-index: -2;
+  background: var(--color-signal);
+  /* only a band under the cut: nothing red shows at the outer corners */
+  clip-path: polygon(0 0, 100% var(--cut), 100% calc(var(--cut) + 20px), 0 20px);
+}
+.gs-paper .gs-h3,
+.gs-paper .gs-money {
+  color: #111;
+}
+.gs-paper .gs-p {
+  color: #595959;
+}
 .gs-rows li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
+  align-items: center;
   gap: 2px 16px;
-  padding-block: 16px;
-  border-top: 1px solid var(--color-line);
-}
-.gs-rows li:last-child {
-  border-bottom: 1px solid var(--color-line);
+  padding-block: 14px;
+  border-bottom: 1px solid rgb(0 0 0 / 0.14);
 }
 .gs-rows .gs-p {
-  grid-column: 1 / -1;
+  grid-column: 1;
 }
 .gs-money {
-  font: 800 30px / 1 "Doto", var(--font-mono);
-  color: var(--color-fg);
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font: 800 34px / 1 "Doto", var(--font-mono);
 }
-.gs-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 28px;
+.gs-start {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 54px;
+  margin-top: 24px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #2c2c2c, #0a0a0a);
+  color: #f2f2f2;
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 14px 26px -12px rgb(0 0 0 / 0.5);
+}
+.gs-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 44px;
+  margin-top: 8px;
+  color: #111;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--color-signal);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+.gs-start:focus-visible,
+.gs-more:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 3px;
+  border-radius: 999px;
 }
 @media (min-width: 768px) {
   .gs-notes {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 32px;
   }
-  .gs-price {
+  .gs-card {
+    --cut: 110px;
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
-    gap: 0 28px;
+    grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
+    border-radius: 44px;
   }
-  .gs-price .gs-actions {
-    grid-column: 2;
+  .gs-dark {
+    align-content: center;
+    padding: 56px 24px 56px 52px;
   }
-  .gs-rows li {
-    grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 1.7fr);
-    gap: 20px;
+  .gs-paper {
+    padding: 48px 52px 40px calc(var(--cut) + 44px);
   }
-  .gs-rows .gs-p {
-    grid-column: auto;
+  .gs-paper::before,
+  .gs-paper::after {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, var(--cut) 100%);
+  }
+  .gs-paper::before {
+    top: 0;
+    left: -3px;
+    clip-path: polygon(0 0, 50% 0, 50% 100%, var(--cut) 100%);
   }
 }

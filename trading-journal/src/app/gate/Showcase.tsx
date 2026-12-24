@@ -5,6 +5,9 @@
  * Honest by construction: the plan tags come from `minPlanFor`, the prices from the server's Stripe prices (`LIST_PRICES` until they are
  * there), the trial from the server – no invented numbers, no testimonials, no urgency.
  *
+ * Design: the page ends with the card it began with – black, the slanted cut with the red edge, white paper (the login window above). On a
+ * phone the pictures are the app's own phone screens, so their text is as large as in the app.
+ *
  * Motion: the picture changes with the app's own slanted wipe and its red edge (`slantWipe`, the navigation), blocks enter with `Reveal`,
  * the key words get the marker of the page heads (`TactileHighlight`). Reduced motion: the picture is simply the new one.
  */
@@ -19,22 +22,32 @@ import { TactileHighlight } from "@/motion/pulse/TactileHighlight";
 import { Reveal } from "@/motion/Reveal";
 import { useMediaQuery } from "@/motion/useMediaQuery";
 import { useReducedFx } from "@/motion/useReducedFx";
-import { Button } from "@/primitives/Button";
+import { goLabel } from "@/primitives/Go";
 import { navigate } from "@/store/router";
 import berichte from "./img/berichte.webp";
+import berichteHandy from "./img/berichte-handy.webp";
 import coach from "./img/coach.webp";
+import coachHandy from "./img/coach-handy.webp";
 import risiko from "./img/risiko.webp";
+import risikoHandy from "./img/risiko-handy.webp";
 import trades from "./img/trades.webp";
+import tradesHandy from "./img/trades-handy.webp";
 import { SHOWCASE as S, type TourId } from "./strings";
 import "./showcase.css";
 
 const IMG: Readonly<Record<TourId, string>> = { trades, coach, risiko, berichte };
+const PHONE: Readonly<Record<TourId, string>> = { trades: tradesHandy, coach: coachHandy, risiko: risikoHandy, berichte: berichteHandy };
 const SLANT = slantWipe();
 const WIPE = { duration: 0.62, ease: [0.22, 1, 0.36, 1] as const };
 
 function Shot({ id, eager = false }: { id: TourId; eager?: boolean }) {
   const item = S.tour.find((t) => t.id === id)!;
-  return <img className="gs-img" src={IMG[id]} alt={item.alt} width={1600} height={992} loading={eager ? "eager" : "lazy"} decoding="async" />;
+  return (
+    <picture>
+      <source media="(max-width: 640px)" srcSet={PHONE[id]} width={716} height={860} />
+      <img className="gs-img" src={IMG[id]} alt={item.alt} width={1600} height={992} loading={eager ? "eager" : "lazy"} decoding="async" />
+    </picture>
+  );
 }
 
 /** The stage of the wide layout: the new picture wipes in on the slant over the old one, the red hairline runs on its edge. */
@@ -85,7 +98,7 @@ function Tour() {
             <span className="gs-tag">{planTag(t.id)}</span>
             <h3 className="gs-h3">{t.title}</h3>
             <p className="gs-p">{t.text}</p>
-            <div className="gs-stage" data-shot={t.id}>
+            <div className="gs-stage">
               <Shot id={t.id} />
             </div>
           </Reveal>
@@ -137,25 +150,30 @@ function Prices({ onStart }: { onStart: () => void }) {
     paid("premium"),
   ];
   return (
-    <section className="gs-section gs-price" aria-label={S.priceLabel}>
-      <Head lead={trial > 0 ? S.trial(trial) : undefined}>{S.priceTitle}</Head>
-      <Reveal as="ul" className="gs-rows">
-        {rows.map((r) => (
-          <li key={r.name}>
-            <span className="gs-h3">{r.name}</span>
-            <span className="gs-money">{r.price}</span>
-            <span className="gs-p">{r.note}</span>
-          </li>
-        ))}
+    <section className="gs-section" aria-label={S.priceLabel}>
+      <Reveal className="gs-card">
+        <div className="gs-dark">
+          <h2 className="gs-h2">{S.priceTitle}</h2>
+          {trial > 0 && <p className="gs-lead">{S.trial(trial)}</p>}
+        </div>
+        <div className="gs-paper">
+          <ul className="gs-rows">
+            {rows.map((r) => (
+              <li key={r.name}>
+                <span className="gs-h3">{r.name}</span>
+                <span className="gs-money">{r.price}</span>
+                <span className="gs-p">{r.note}</span>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="gs-start" onClick={onStart} data-testid="showcase-start">
+            {S.start}
+          </button>
+          <button type="button" className="gs-more" onClick={() => navigate("preise")} data-testid="showcase-prices">
+            {goLabel(`${S.prices} →`)}
+          </button>
+        </div>
       </Reveal>
-      <div className="gs-actions">
-        <Button variant="primary" onClick={onStart} data-testid="showcase-start">
-          {S.start}
-        </Button>
-        <Button variant="secondary" onClick={() => navigate("preise")} data-testid="showcase-prices">
-          {S.prices}
-        </Button>
-      </div>
     </section>
   );
 }

@@ -72,7 +72,7 @@ export const SHOWCASE = {
   priceTitle: "Starte mit 0 €.",
   trial: (days: number) => `Pro und Premium kannst du ${days} Tage kostenlos testen und jederzeit zum Laufzeitende kündigen.`,
   freeNote: "für immer",
-  perMonth: (year: string) => `pro Monat, ${year} im Jahr, inkl. USt.`,
+  perMonth: (year: string) => `pro Monat, ${year} im Jahr, inkl.\u00a0USt.`,
   start: "Kostenlos starten",
   prices: "Alle Tarife vergleichen",
 } as const;
